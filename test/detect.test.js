@@ -1134,6 +1134,20 @@ test("img-no-alt flags Next.js <Image> without alt, and ignores <ImageGallery>",
   assert.deepStrictEqual(rulesFor("<Image source={logo} accessibilityLabel=\"Logo\" />\n"), []);
 });
 
+test("img-no-alt flags TDesign <t-image> and <TImage> without alt, and ignores <t-image-viewer>", () => {
+  const rulesFor = (src) => scanSource(src, "Cover.vue").map((f) => f.rule);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" fit="cover" />\n</template>\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<template>\n  <TImage src="/cover.png" />\n</template>\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" alt="Cover" />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" alt="" />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" :alt="title" />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" :alt />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <TImage src="/cover.png" :alt />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" v-bind="{ alt: \'Cover\' }" />\n</template>\n'), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" title="Example alt=Cover" />\n</template>\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<template>\n  <t-image-viewer :images="imgs" />\n  <TImageViewer :images="imgs" />\n</template>\n'), []);
+});
+
 test("clickable-div flags a href-less anchor with onClick", () => {
   const findingsFor = (src) => scanSource(src, "a.tsx");
   const src = [
@@ -1552,6 +1566,23 @@ test("nested-cards flags TDesign t-card and TCard nesting, not sibling cards or 
 
   // A single card with other TDesign tags inside stays quiet
   assert.deepStrictEqual(cardLines('<t-card title="Pro">\n  <t-tag>New</t-tag>\n  <t-button>Buy</t-button>\n</t-card>\n'), []);
+});
+
+test("nested-cards flags Shoelace sl-card nesting, not other sl- tags inside one card (issue #342)", () => {
+  const cardLines = (src, file = "plans.html") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "nested-cards").map((f) => [f.line, f.severity]);
+  // Issue #342 repro:
+  assert.deepStrictEqual(cardLines("<sl-card>\n  <sl-card>Pro plan</sl-card>\n</sl-card>\n"), [[1, "noticeable"]]);
+
+  // With attributes, and with the inner card a few levels down
+  assert.deepStrictEqual(cardLines('<sl-card class="plans">\n  <div>\n    <sl-card class="pro">Pro plan</sl-card>\n  </div>\n</sl-card>\n'), [[1, "noticeable"]]);
+
+  // A single card, sibling cards and other Shoelace tags inside one card stay quiet
+  assert.deepStrictEqual(cardLines("<sl-card>Pro plan</sl-card>\n"), []);
+  assert.deepStrictEqual(cardLines("<sl-card>Pro</sl-card>\n<sl-card>Team</sl-card>\n"), []);
+  assert.deepStrictEqual(cardLines('<sl-card>\n  <div slot="header">Pro</div>\n  <sl-badge>New</sl-badge>\n  <sl-button slot="footer">Buy</sl-button>\n</sl-card>\n'), []);
+
+  // The existing cards keep working
+  assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
 });
 
 test("nested-cards reads opening tags with tagEnd so arrows or > in props do not misread sibling cards", () => {
@@ -2451,6 +2482,20 @@ test("sparkle-icon flags Fluent UI's SparkleRegular, SparkleFilled and their siz
   assert.deepStrictEqual(sparkleLines("const Sparkle24 = 24;\n"), []);
 });
 
+test("sparkle-icon recognizes Iconoir's Sparks variants (issue #344)", () => {
+  const source = [
+    'import { Sparks, SparksSolid } from "iconoir-react";',
+    "",
+    "export const Ask = () => <button><Sparks /> Ask</button>;",
+    "export const Draft = () => <button><SparksSolid /> Draft</button>;",
+    "export const Chart = () => <><Sparkline /><SparksCounter /></>;",
+  ].join("\n");
+  const lines = scanSource(source, "Ask.tsx", { kind: "web" })
+    .filter((finding) => finding.rule === "sparkle-icon")
+    .map((finding) => finding.line);
+  assert.deepStrictEqual([...new Set(lines)], [1, 3, 4]);
+});
+
 test("blankComments keeps slashes inside Swift raw strings and still finds later symbols", () => {
   const src = [
     'let label = #"A "// B"#',
@@ -2709,7 +2754,7 @@ test("drawer-nav catches Heroicons Bars3Icon, Tabler IconMenu2 and Ionic IonMenu
 });
 
 test("drawer-nav catches React Native Paper's icon=\"menu\" (issue #226)", () => {
-  const lines = (src, file = "Header.tsx") => scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
+  const lines = (src, file = "Header.tsx") => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
   // Issue #226 repro:
   const repro = [
     'import { Appbar } from "react-native-paper";',
@@ -2735,7 +2780,7 @@ test("drawer-nav catches React Native Paper's icon=\"menu\" (issue #226)", () =>
 });
 
 test("drawer-nav catches Ionic's IonMenuToggle (issue #265)", () => {
-  const lines = (src, file = "Header.tsx") => scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
+  const lines = (src, file = "Header.tsx") => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
   // Issue #265 repro:
   const repro = [
     'import { IonMenuToggle, IonButton } from "@ionic/react";',
@@ -2760,7 +2805,7 @@ test("drawer-nav catches Ionic's IonMenuToggle (issue #265)", () => {
 });
 
 test("drawer-nav catches Quasar's q-drawer and QDrawer, not a tab layout (issue #281)", () => {
-  const lines = (src, file = "Layout.vue") => scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
+  const lines = (src, file = "Layout.vue") => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
   // Issue #281 repro:
   const repro = [
     "<template>",
@@ -3362,7 +3407,7 @@ test("sparkle-icon catches Primer SparkleFillIcon and SparklesFillIcon (issue #3
 
 test("drawer-nav catches Angular Material mat-sidenav and mat-drawer (issue #300)", () => {
   const drawerLines = (src, file = "shell.component.html") =>
-    scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
 
   const repro = [
     "<mat-sidenav-container>",
@@ -3390,7 +3435,7 @@ test("drawer-nav catches Angular Material mat-sidenav and mat-drawer (issue #300
 
 test("drawer-nav catches Vuetify v-navigation-drawer and VNavigationDrawer (issue #301)", () => {
   const drawerLines = (src, file = "App.vue") =>
-    scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
 
   const kebab = [
     "<template>",
@@ -3411,7 +3456,7 @@ test("drawer-nav catches Vuetify v-navigation-drawer and VNavigationDrawer (issu
 });
 
 test("drawer-nav catches Flutter's endDrawer, not a bottom navigation bar (issue #327)", () => {
-  const lines = (src, file = "home.dart") => scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
+  const lines = (src, file = "home.dart") => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
   // Issue #327 repro:
   const repro = [
     "import 'package:flutter/material.dart';",
@@ -3485,4 +3530,86 @@ test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigation
     "fun Home() { Text(\"Home\") }",
   ].join("\n");
   assert.deepStrictEqual(drawerLines(unusedImport), []);
+});
+
+test("drawer-nav catches Compose Material 2 ModalDrawer (issue #339)", () => {
+  const drawerLines = (src, file = "Home.kt") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  const modalDrawer = [
+    "@Composable",
+    "fun Home() {",
+    '    ModalDrawer(drawerContent = { Text("Menu") }) {',
+    '        Text("Home")',
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(modalDrawer), [3]);
+
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "ModalNavigationDrawer")), [3]);
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "DismissibleNavigationDrawer")), [3]);
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "PermanentNavigationDrawer")), []);
+
+  const importOnly = [
+    "import androidx.compose.material.ModalDrawer",
+    "@Composable",
+    'fun Home() { Text("Home") }',
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(importOnly), []);
+});
+
+test("drawer-nav catches Flutter CupertinoIcons.bars and line_horizontal_3 (issue #338)", () => {
+  const drawerLines = (src, file = "home.dart") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  for (const icon of [
+    "CupertinoIcons.bars",
+    "CupertinoIcons.line_horizontal_3",
+    "Icons.menu",
+  ]) {
+    assert.deepStrictEqual(drawerLines(`Icon(${icon})\n`), [1], icon);
+  }
+
+  for (const quiet of [
+    "CupertinoIcons.line_horizontal_3_decrease",
+    "CupertinoIcons.line_horizontal_3_decrease_circle",
+  ]) {
+    assert.deepStrictEqual(drawerLines(`Icon(${quiet})\n`), [], quiet);
+  }
+});
+
+test("img-no-alt catches Vant van-image and VanImage without alt (issue #340)", () => {
+  const imgLines = (src, file = "Avatar.vue") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "img-no-alt").map((f) => f.line);
+
+  assert.deepStrictEqual(imgLines('<template>\n  <van-image src="/avatar.png" width="80" height="80" />\n</template>\n'), [2]);
+  assert.deepStrictEqual(imgLines('<template>\n  <VanImage src="/avatar.png" />\n</template>\n'), [2]);
+
+  for (const tag of [
+    '<van-image src="/avatar.png" alt="Avatar" />',
+    '<van-image src="/avatar.png" alt="" />',
+    '<van-image src="/avatar.png" :alt="name" />',
+    '<VanImage src="/avatar.png" alt="Avatar" />',
+    '<van-image-preview show />',
+  ]) {
+    assert.deepStrictEqual(imgLines(`<template>\n  ${tag}\n</template>\n`), [], tag);
+  }
+});
+
+test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => {
+  const drawerLines = (src, file = "Header.tsx") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  for (const attr of [
+    'name="bars"',
+    "name='bars'",
+    'icon="bars"',
+    "icon='bars'",
+    'name="menu"',
+  ]) {
+    assert.deepStrictEqual(drawerLines(`<FontAwesome ${attr} size={24} />\n`), [1], attr);
+  }
+
+  // Prefix-only names stay quiet
+  assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
