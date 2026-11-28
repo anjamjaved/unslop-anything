@@ -1502,6 +1502,31 @@ test("nested-cards flags PrimeNG p-card nesting, not other p- tags inside one ca
   assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
 });
 
+test("nested-cards flags NG-ZORRO nz-card nesting, not its card parts (issue #326)", () => {
+  const cardLines = (src, file = "plans.component.html") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "nested-cards").map((f) => [f.line, f.severity]);
+  // Issue #326 repro:
+  const repro = [
+    '<nz-card nzTitle="Plans">',
+    '  <nz-card nzTitle="Pro">$9</nz-card>',
+    "</nz-card>",
+  ].join("\n");
+  assert.deepStrictEqual(cardLines(repro), [[1, "noticeable"]]);
+
+  // Without attributes, and with the inner card a few levels down
+  assert.deepStrictEqual(cardLines("<nz-card>\n  <div>\n    <nz-card>Pro plan</nz-card>\n  </div>\n</nz-card>\n"), [[1, "noticeable"]]);
+
+  // A single card with its parts stays quiet: card parts are not cards
+  assert.deepStrictEqual(cardLines('<nz-card nzTitle="Pro">$9</nz-card>\n'), []);
+  assert.deepStrictEqual(cardLines('<nz-card>\n  <nz-card-meta nzTitle="Pro" nzDescription="$9"></nz-card-meta>\n</nz-card>\n'), []);
+  assert.deepStrictEqual(cardLines('<nz-card>\n  <nz-card-tab>\n    <nz-tabset></nz-tabset>\n  </nz-card-tab>\n</nz-card>\n'), []);
+  // Sibling cards and other NG-ZORRO tags inside one card stay quiet
+  assert.deepStrictEqual(cardLines('<nz-card nzTitle="Pro">$9</nz-card>\n<nz-card nzTitle="Team">$29</nz-card>\n'), []);
+  assert.deepStrictEqual(cardLines('<nz-card nzTitle="Pro">\n  <nz-tag>New</nz-tag>\n  <button nz-button>Buy</button>\n</nz-card>\n'), []);
+
+  // The existing cards keep working
+  assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
+});
+
 test("nested-cards reads opening tags with tagEnd so arrows or > in props do not misread sibling cards", () => {
   const rulesFor = (src, file = "a.tsx") => scanSource(src, file).filter((f) => f.rule === "nested-cards").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor("<Card onClick={() => open()} />\n<Card><p>Second</p></Card>\n"), []);
