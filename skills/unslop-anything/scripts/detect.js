@@ -422,6 +422,40 @@ function tagEnd(text, from) {
   return end === -1 ? text.indexOf(">", from) : end;
 }
 
+// Find a nested element while skipping attribute values and stopping at the
+// outer element's matching close tag.
+function containsNestedTag(text, from, outerTag, tagNames) {
+  const expected = new Set(tagNames);
+  const anyTag = /^<(\/?)\s*([A-Za-z][\w:.-]*)(?=[\s/>])/;
+  let depth = 1;
+  let offset = from;
+  while (offset < text.length) {
+    const start = text.indexOf("<", offset);
+    if (start === -1) return false;
+    const remaining = text.slice(start);
+    const tag = anyTag.exec(remaining);
+    if (!tag) {
+      offset = start + 1;
+      continue;
+    }
+    const end = tagEnd(text, start + tag[0].length);
+    if (end === -1) {
+      offset = start + 1;
+      continue;
+    }
+    const closing = tag[1] === "/";
+    const name = tag[2];
+    const selfClosing = /\/\s*$/.test(text.slice(start + tag[0].length, end));
+    if (!closing && expected.has(name)) return true;
+    if (name === outerTag) {
+      if (closing && --depth === 0) return false;
+      if (!closing && !selfClosing) depth++;
+    }
+    offset = end + 1;
+  }
+  return false;
+}
+
 // Walks an opening tag from `from` and returns the index of its closing ">", or -1. A > inside a
 // quoted attribute value (title="a > b") does not end the tag, and a brace inside a string or a
 // regex literal in an expression (onLoad={() => f("}")}) does not close it. `own(i)` is called
@@ -1000,14 +1034,8 @@ const rules = [
           if (end === -1) continue;
           if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
           const tag = m[1];
-          const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const closeMatch = new RegExp(`</${escapedTag}\\s*>`).exec(code.slice(end + 1));
-          if (!closeMatch) continue;
-          const close = end + 1 + closeMatch.index;
-          const inner = code.slice(end + 1, close);
           const innerTags = tag === "t-card" || tag === "TCard" ? ["t-card", "TCard"] : [tag];
-          const innerPattern = innerTags.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-          if (new RegExp(`<(${innerPattern})(?=[\\s/>])`).test(inner)) hits.push(m.index);
+          if (containsNestedTag(code, end + 1, tag, innerTags)) hits.push(m.index);
         }
       } else {
         const card = /\b(?:Elevated|Outlined|Filled)?Card\s*[({]/;
