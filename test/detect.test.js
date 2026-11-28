@@ -1567,6 +1567,14 @@ test("nested-cards reads opening tags with tagEnd so arrows or > in props do not
   assert.deepStrictEqual(rulesFor('<Card title="<Card>Example</Card>">Only one card</Card>'), []);
   assert.deepStrictEqual(rulesFor('<Card><span title="<Card>Example</Card>">Text</span></Card>'), []);
   assert.deepStrictEqual(rulesFor('<Card><span title="<Card>Example</Card>" /><Card /></Card>'), ["nested-cards"]);
+  // JSX comparisons before a real nested element must not consume that element
+  // as part of a false opening-tag candidate.
+  assert.deepStrictEqual(rulesFor("<Card>{count < limit && <Card />}</Card>"), ["nested-cards"]);
+  assert.deepStrictEqual(rulesFor("<Card>{count<limit&&<Card/>}</Card>"), ["nested-cards"]);
+  // JSX inside brace-valued attributes is rendered as a child and counts;
+  // text that merely looks like JSX inside an expression string does not.
+  assert.deepStrictEqual(rulesFor("<Card><div children={<Card />} /></Card>"), ["nested-cards"]);
+  assert.deepStrictEqual(rulesFor('<Card><div children={"<Card />"} /></Card>'), []);
 });
 
 test("img-no-alt accepts Angular [alt] bindings and Svelte {alt} shorthand", () => {

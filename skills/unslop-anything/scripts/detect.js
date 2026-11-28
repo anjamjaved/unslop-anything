@@ -417,31 +417,49 @@ function lineAt(starts, index) {
 
 // Index of the ">" that closes the tag, skipping any "{...}" attribute expression so an arrow
 // function (=>) or a comparison inside it does not end the tag early. -1 when nothing closes it.
-function tagEnd(text, from) {
-  const end = walkTag(text, from);
+function tagEnd(text, from, onExpression) {
+  const end = walkTag(text, from, undefined, onExpression);
   return end === -1 ? text.indexOf(">", from) : end;
 }
 
 // Find a nested element while skipping attribute values and stopping at the
 // outer element's matching close tag.
-function containsNestedTag(text, from, outerTag, tagNames) {
+function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.length, inExpression = false) {
   const expected = new Set(tagNames);
   const anyTag = /^<(\/?)\s*([A-Za-z][\w:.-]*)(?=[\s/>])/;
   let depth = 1;
   let offset = from;
-  while (offset < text.length) {
+  while (offset < rangeEnd) {
+    if (inExpression) {
+      const skipped = skipExpressionLiteral(text, offset, rangeEnd);
+      if (skipped !== offset) {
+        offset = skipped;
+        continue;
+      }
+    }
     const start = text.indexOf("<", offset);
-    if (start === -1) return false;
+    if (start === -1 || start >= rangeEnd) return false;
     const remaining = text.slice(start);
     const tag = anyTag.exec(remaining);
     if (!tag) {
       offset = start + 1;
       continue;
     }
-    const end = tagEnd(text, start + tag[0].length);
-    if (end === -1) {
+    const expressions = [];
+    const end = tagEnd(text, start + tag[0].length, (open, close) => expressions.push([open, close]));
+    if (end === -1 || end >= rangeEnd) {
       offset = start + 1;
       continue;
+    }
+    // A comparison such as `count < limit && <Card />` can look like an
+    // opening tag until the later JSX element. Reject that candidate so the
+    // scanner can continue at the real `<Card />`.
+    if (hasUnexpectedOpenAngle(text, start + tag[0].length, end, expressions)) {
+      offset = start + 1;
+      continue;
+    }
+    for (const [open, close] of expressions) {
+      if (containsNestedTag(text, open, outerTag, tagNames, close, true)) return true;
     }
     const closing = tag[1] === "/";
     const name = tag[2];
@@ -456,13 +474,54 @@ function containsNestedTag(text, from, outerTag, tagNames) {
   return false;
 }
 
+function hasUnexpectedOpenAngle(text, from, to, expressions) {
+  let expressionIndex = 0;
+  let quote = null;
+  for (let i = from; i < to; i++) {
+    const expression = expressions[expressionIndex];
+    if (expression && i === expression[0]) {
+      i = expression[1];
+      expressionIndex++;
+      continue;
+    }
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+    } else if (c === "'" || c === '"' || c === "`") quote = c;
+    else if (c === "<") return true;
+  }
+  return false;
+}
+
+function skipExpressionLiteral(text, at, end) {
+  const c = text[at];
+  if (c === "'" || c === '"' || c === "`") {
+    for (let i = at + 1; i < end; i++) {
+      if (text[i] === "\\") i++;
+      else if (text[i] === c) return i + 1;
+    }
+    return end;
+  }
+  if (c === "/" && text[at + 1] === "/") {
+    const newline = text.indexOf("\n", at + 2);
+    return newline === -1 || newline >= end ? end : newline + 1;
+  }
+  if (c === "/" && text[at + 1] === "*") {
+    const close = text.indexOf("*/", at + 2);
+    return close === -1 || close >= end ? end : close + 2;
+  }
+  return at;
+}
+
 // Walks an opening tag from `from` and returns the index of its closing ">", or -1. A > inside a
 // quoted attribute value (title="a > b") does not end the tag, and a brace inside a string or a
 // regex literal in an expression (onLoad={() => f("}")}) does not close it. `own(i)` is called
 // for each character outside {...} expressions: the element's own attributes.
-function walkTag(text, from, own) {
+function walkTag(text, from, own, onExpression) {
   let depth = 0;
   let quote = null;
+  let expressionStart = -1;
   for (let i = from; i < text.length; i++) {
     const c = text[i];
     if (own && depth === 0) own(i);
@@ -471,8 +530,17 @@ function walkTag(text, from, own) {
       else if (c === quote) quote = null;
     } else if (c === '"' || c === "'" || (depth > 0 && c === "`")) quote = c;
     else if (c === "/" && depth > 0 && regexInExpression(text, i)) i = skipRegex(text, i) - 1;
-    else if (c === "{") depth++;
-    else if (c === "}" && depth > 0) depth--;
+    else if (c === "{") {
+      if (depth === 0) expressionStart = i + 1;
+      depth++;
+    }
+    else if (c === "}" && depth > 0) {
+      depth--;
+      if (depth === 0 && expressionStart !== -1) {
+        onExpression?.(expressionStart, i);
+        expressionStart = -1;
+      }
+    }
     else if (c === ">" && depth === 0) return i;
   }
   return -1;
