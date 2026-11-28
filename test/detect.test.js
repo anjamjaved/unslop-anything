@@ -3448,3 +3448,29 @@ test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigation
   ].join("\n");
   assert.deepStrictEqual(drawerLines(unusedImport), []);
 });
+
+test("drawer-nav catches Compose Material 2 ModalDrawer (issue #339)", () => {
+  const drawerLines = (src, file = "Home.kt") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  const modalDrawer = [
+    "@Composable",
+    "fun Home() {",
+    '    ModalDrawer(drawerContent = { Text("Menu") }) {',
+    '        Text("Home")',
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(modalDrawer), [3]);
+
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "ModalNavigationDrawer")), [3]);
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "DismissibleNavigationDrawer")), [3]);
+  assert.deepStrictEqual(drawerLines(modalDrawer.replace("ModalDrawer", "PermanentNavigationDrawer")), []);
+
+  const importOnly = [
+    "import androidx.compose.material.ModalDrawer",
+    "@Composable",
+    'fun Home() { Text("Home") }',
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(importOnly), []);
+});
