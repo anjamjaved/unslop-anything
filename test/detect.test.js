@@ -2029,6 +2029,27 @@ test("hover-scale flags lifts on Tailwind named groups like group-hover/card: (i
   assert.deepStrictEqual(lines('<div className="group-hover:-translate-y-1">x</div>\n'), [1]);
 });
 
+test("hover-scale ignores hover:-translate-y-0, which moves by zero (issue #322)", () => {
+  const lines = (src) => [...new Set(scanSource(src, "Card.tsx").filter((f) => f.rule === "hover-scale").map((f) => f.line))];
+  // Issue #322 repro: a card that starts raised and settles on hover
+  const repro = [
+    "export const Card = () => (",
+    '  <div className="-translate-y-1 transition hover:-translate-y-0">Plan</div>',
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(lines(repro), []);
+
+  // Zero does not lift, on hover: or on any group-hover: form
+  for (const cls of ["hover:-translate-y-0", "group-hover:-translate-y-0", "group-hover/card:-translate-y-0", "hover:-translate-y-0 shadow-sm"]) {
+    assert.deepStrictEqual(lines(`<div className="${cls}">x</div>\n`), [], cls);
+  }
+
+  // Half steps and whole steps still lift
+  for (const cls of ["hover:-translate-y-0.5", "group-hover:-translate-y-0.5", "group-hover/card:-translate-y-0.5", "hover:-translate-y-1", "hover:-translate-y-1.5", "hover:-translate-y-2", "hover:-translate-y-10", "hover:-translate-y-px", "hover:-translate-y-[2px]"]) {
+    assert.deepStrictEqual(lines(`<div className="${cls}">x</div>\n`), [1], cls);
+  }
+});
+
 test("hover-scale flags standalone CSS scale at 1.02 and above, not neutral, shrinking, or similarly named properties", () => {
   const rulesFor = (src) => scanSource(src, "a.css", { kind: "web" }).map((f) => f.rule);
   assert.deepStrictEqual(rulesFor(".card:hover { scale: 1.02; }\n"), ["hover-scale"]);
