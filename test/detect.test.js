@@ -1693,6 +1693,38 @@ test("img-no-alt flags SvelteKit's enhanced:img without alt (issue #304)", () =>
   assert.deepStrictEqual(altLines('<enhanced:img-wrapper src="./hero.png" />\n'), []);
 });
 
+test("img-no-alt flags Naive UI's n-image and Ant Design Vue's a-image without alt (issue #325)", () => {
+  const altLines = (src, file = "Gallery.vue") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "img-no-alt").map((f) => f.line);
+  // Issue #325 repro:
+  const repro = [
+    "<template>",
+    '  <n-image src="/hero.png" width="200" />',
+    '  <a-image src="/team.png" :width="200" />',
+    "</template>",
+  ].join("\n");
+  assert.deepStrictEqual(altLines(repro), [2, 3]);
+
+  for (const tag of ["n-image", "NImage", "a-image", "AImage"]) {
+    assert.deepStrictEqual(altLines(`<${tag} src="/hero.png" />\n`), [1], tag);
+    assert.deepStrictEqual(altLines(`<${tag} src="/hero.png" width="200"></${tag}>\n`), [1], tag);
+    // Alt forms stay quiet
+    assert.deepStrictEqual(altLines(`<${tag} src="/hero.png" alt="Hero" />\n`), [], tag);
+    assert.deepStrictEqual(altLines(`<${tag} src="/hero.png" alt="" />\n`), [], tag);
+    assert.deepStrictEqual(altLines(`<${tag} :src="photo.url" :alt="title" />\n`), [], tag);
+  }
+
+  // Longer tags that start the same way are not images
+  assert.deepStrictEqual(altLines('<n-image-group>\n  <n-image src="/a.png" alt="A" />\n</n-image-group>\n'), []);
+  assert.deepStrictEqual(altLines('<a-image-preview-group>\n  <a-image src="/a.png" alt="A" />\n</a-image-preview-group>\n'), []);
+  assert.deepStrictEqual(altLines("<NImageGroup>\n  <NImage src=\"/a.png\" alt=\"A\" />\n</NImageGroup>\n"), []);
+  assert.deepStrictEqual(altLines("<AImagePreviewGroup>\n  <AImage src=\"/a.png\" alt=\"A\" />\n</AImagePreviewGroup>\n"), []);
+  // The group does not stand in for its images
+  assert.deepStrictEqual(altLines('<n-image-group>\n  <n-image src="/a.png" />\n</n-image-group>\n'), [2]);
+
+  // The existing kit images keep working
+  assert.deepStrictEqual(altLines('<el-image src="/hero.png" />\n'), [1]);
+});
+
 test("placeholder-label flags inputs that use a placeholder as their only label", () => {
   const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
   // The issue's repro.
