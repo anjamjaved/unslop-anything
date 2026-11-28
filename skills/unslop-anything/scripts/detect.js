@@ -1000,10 +1000,14 @@ const rules = [
           if (end === -1) continue;
           if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
           const tag = m[1];
-          const close = code.indexOf(`</${tag}>`, end + 1);
-          if (close === -1) continue;
+          const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const closeMatch = new RegExp(`</${escapedTag}\\s*>`).exec(code.slice(end + 1));
+          if (!closeMatch) continue;
+          const close = end + 1 + closeMatch.index;
           const inner = code.slice(end + 1, close);
-          if (new RegExp(`<${tag.replace(/\./g, "\\.")}(?=[\\s/>])`).test(inner)) hits.push(m.index);
+          const innerTags = tag === "t-card" || tag === "TCard" ? ["t-card", "TCard"] : [tag];
+          const innerPattern = innerTags.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+          if (new RegExp(`<(${innerPattern})(?=[\\s/>])`).test(inner)) hits.push(m.index);
         }
       } else {
         const card = /\b(?:Elevated|Outlined|Filled)?Card\s*[({]/;

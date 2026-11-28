@@ -1543,8 +1543,12 @@ test("nested-cards flags TDesign t-card and TCard nesting, not sibling cards or 
   // PascalCase TCard nested inside TCard
   assert.deepStrictEqual(cardLines("<TCard>\n  <TCard>Pro plan</TCard>\n</TCard>\n", "Plans.tsx"), [[1, "noticeable"]]);
 
+  // TDesign exposes the same card as both kebab-case and PascalCase.
+  assert.deepStrictEqual(cardLines("<t-card>\n  <TCard />\n</t-card>\n"), [[1, "noticeable"]]);
+
   // Sibling cards stay quiet
   assert.deepStrictEqual(cardLines('<t-card title="Pro">$9</t-card>\n<t-card title="Team">$29</t-card>\n'), []);
+  assert.deepStrictEqual(cardLines('<t-card title="Pro">$9</t-card >\n<t-card title="Team">$29</t-card>\n'), []);
 
   // A single card with other TDesign tags inside stays quiet
   assert.deepStrictEqual(cardLines('<t-card title="Pro">\n  <t-tag>New</t-tag>\n  <t-button>Buy</t-button>\n</t-card>\n'), []);
