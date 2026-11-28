@@ -1527,6 +1527,23 @@ test("nested-cards flags NG-ZORRO nz-card nesting, not its card parts (issue #32
   assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
 });
 
+test("nested-cards flags Shoelace sl-card nesting, not other sl- tags inside one card (issue #342)", () => {
+  const cardLines = (src, file = "plans.html") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "nested-cards").map((f) => [f.line, f.severity]);
+  // Issue #342 repro:
+  assert.deepStrictEqual(cardLines("<sl-card>\n  <sl-card>Pro plan</sl-card>\n</sl-card>\n"), [[1, "noticeable"]]);
+
+  // With attributes, and with the inner card a few levels down
+  assert.deepStrictEqual(cardLines('<sl-card class="plans">\n  <div>\n    <sl-card class="pro">Pro plan</sl-card>\n  </div>\n</sl-card>\n'), [[1, "noticeable"]]);
+
+  // A single card, sibling cards and other Shoelace tags inside one card stay quiet
+  assert.deepStrictEqual(cardLines("<sl-card>Pro plan</sl-card>\n"), []);
+  assert.deepStrictEqual(cardLines("<sl-card>Pro</sl-card>\n<sl-card>Team</sl-card>\n"), []);
+  assert.deepStrictEqual(cardLines('<sl-card>\n  <div slot="header">Pro</div>\n  <sl-badge>New</sl-badge>\n  <sl-button slot="footer">Buy</sl-button>\n</sl-card>\n'), []);
+
+  // The existing cards keep working
+  assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
+});
+
 test("nested-cards reads opening tags with tagEnd so arrows or > in props do not misread sibling cards", () => {
   const rulesFor = (src, file = "a.tsx") => scanSource(src, file).filter((f) => f.rule === "nested-cards").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor("<Card onClick={() => open()} />\n<Card><p>Second</p></Card>\n"), []);
