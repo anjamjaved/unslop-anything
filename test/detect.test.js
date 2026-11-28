@@ -3448,3 +3448,23 @@ test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigation
   ].join("\n");
   assert.deepStrictEqual(drawerLines(unusedImport), []);
 });
+
+test("drawer-nav catches Flutter CupertinoIcons.bars and line_horizontal_3 (issue #338)", () => {
+  const drawerLines = (src, file = "home.dart") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  for (const icon of [
+    "CupertinoIcons.bars",
+    "CupertinoIcons.line_horizontal_3",
+    "Icons.menu",
+  ]) {
+    assert.deepStrictEqual(drawerLines(`Icon(${icon})\n`), [1], icon);
+  }
+
+  for (const quiet of [
+    "CupertinoIcons.line_horizontal_3_decrease",
+    "CupertinoIcons.line_horizontal_3_decrease_circle",
+  ]) {
+    assert.deepStrictEqual(drawerLines(`Icon(${quiet})\n`), [], quiet);
+  }
+});
