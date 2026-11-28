@@ -2307,6 +2307,34 @@ test("sparkle-icon flags Bootstrap Icons' BsStars and bi-stars, not the single r
   assert.deepStrictEqual(sparkleLines('<i className="kbi-stars" />\n'), []);
 });
 
+test("sparkle-icon flags Fluent UI's SparkleRegular, SparkleFilled and their sized names (issue #324)", () => {
+  const sparkleLines = (src, file = "Ask.tsx") => [...new Set(scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line))];
+  // Issue #324 repro:
+  const repro = [
+    'import { Sparkle24Regular, Sparkle20Filled } from "@fluentui/react-icons";',
+    "",
+    "export const Ask = () => <button><Sparkle24Regular /> Ask</button>;",
+  ].join("\n");
+  assert.deepStrictEqual(sparkleLines(repro), [1, 3]);
+
+  // The unsized names and every size the package ships
+  for (const style of ["Regular", "Filled"]) {
+    for (const size of ["", "12", "16", "20", "24", "28", "32", "48"]) {
+      const name = `Sparkle${size}${style}`;
+      assert.deepStrictEqual(sparkleLines(`const Ask = () => <${name} />;\n`), [1], name);
+    }
+  }
+
+  // Other Fluent icons stay quiet
+  assert.deepStrictEqual(sparkleLines('import { Star24Regular, StarFilled } from "@fluentui/react-icons";\n'), []);
+  assert.deepStrictEqual(sparkleLines("const Rating = () => <><Star24Regular /><StarFilled /></>;\n"), []);
+  // Longer names that only start or end the same way
+  assert.deepStrictEqual(sparkleLines("const SparkleCounter = () => null;\n"), []);
+  assert.deepStrictEqual(sparkleLines("const Sparkle24RegularBadge = () => null;\n"), []);
+  assert.deepStrictEqual(sparkleLines("const MySparkleFilled = () => null;\n"), []);
+  assert.deepStrictEqual(sparkleLines("const Sparkle24 = 24;\n"), []);
+});
+
 test("blankComments keeps slashes inside Swift raw strings and still finds later symbols", () => {
   const src = [
     'let label = #"A "// B"#',
