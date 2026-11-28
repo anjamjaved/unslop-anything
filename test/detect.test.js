@@ -1527,6 +1527,29 @@ test("nested-cards flags NG-ZORRO nz-card nesting, not its card parts (issue #32
   assert.deepStrictEqual(cardLines("<mat-card>\n  <mat-card>Pro plan</mat-card>\n</mat-card>\n"), [[1, "noticeable"]]);
 });
 
+test("nested-cards flags TDesign t-card and TCard nesting, not sibling cards or other t- tags (issue #343)", () => {
+  const cardLines = (src, file = "Plans.vue") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "nested-cards").map((f) => [f.line, f.severity]);
+  // Issue #343 repro:
+  const repro = [
+    "<template>",
+    '  <t-card title="Plans">',
+    '    <t-card title="Pro">$9</t-card>',
+    "  </t-card>",
+    "</template>",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(cardLines(repro), [[2, "noticeable"]]);
+
+  // PascalCase TCard nested inside TCard
+  assert.deepStrictEqual(cardLines("<TCard>\n  <TCard>Pro plan</TCard>\n</TCard>\n", "Plans.tsx"), [[1, "noticeable"]]);
+
+  // Sibling cards stay quiet
+  assert.deepStrictEqual(cardLines('<t-card title="Pro">$9</t-card>\n<t-card title="Team">$29</t-card>\n'), []);
+
+  // A single card with other TDesign tags inside stays quiet
+  assert.deepStrictEqual(cardLines('<t-card title="Pro">\n  <t-tag>New</t-tag>\n  <t-button>Buy</t-button>\n</t-card>\n'), []);
+});
+
 test("nested-cards reads opening tags with tagEnd so arrows or > in props do not misread sibling cards", () => {
   const rulesFor = (src, file = "a.tsx") => scanSource(src, file).filter((f) => f.rule === "nested-cards").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor("<Card onClick={() => open()} />\n<Card><p>Second</p></Card>\n"), []);
