@@ -2413,6 +2413,20 @@ test("sparkle-icon flags Fluent UI's SparkleRegular, SparkleFilled and their siz
   assert.deepStrictEqual(sparkleLines("const Sparkle24 = 24;\n"), []);
 });
 
+test("sparkle-icon recognizes Iconoir's Sparks variants (issue #344)", () => {
+  const source = [
+    'import { Sparks, SparksSolid } from "iconoir-react";',
+    "",
+    "export const Ask = () => <button><Sparks /> Ask</button>;",
+    "export const Draft = () => <button><SparksSolid /> Draft</button>;",
+    "export const Chart = () => <><Sparkline /><SparksCounter /></>;",
+  ].join("\n");
+  const lines = scanSource(source, "Ask.tsx", { kind: "web" })
+    .filter((finding) => finding.rule === "sparkle-icon")
+    .map((finding) => finding.line);
+  assert.deepStrictEqual([...new Set(lines)], [1, 3, 4]);
+});
+
 test("blankComments keeps slashes inside Swift raw strings and still finds later symbols", () => {
   const src = [
     'let label = #"A "// B"#',
