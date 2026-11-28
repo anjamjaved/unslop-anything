@@ -3448,3 +3448,21 @@ test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigation
   ].join("\n");
   assert.deepStrictEqual(drawerLines(unusedImport), []);
 });
+
+test("img-no-alt catches Vant van-image and VanImage without alt (issue #340)", () => {
+  const imgLines = (src, file = "Avatar.vue") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "img-no-alt").map((f) => f.line);
+
+  assert.deepStrictEqual(imgLines('<template>\n  <van-image src="/avatar.png" width="80" height="80" />\n</template>\n'), [2]);
+  assert.deepStrictEqual(imgLines('<template>\n  <VanImage src="/avatar.png" />\n</template>\n'), [2]);
+
+  for (const tag of [
+    '<van-image src="/avatar.png" alt="Avatar" />',
+    '<van-image src="/avatar.png" alt="" />',
+    '<van-image src="/avatar.png" :alt="name" />',
+    '<VanImage src="/avatar.png" alt="Avatar" />',
+    '<van-image-preview show />',
+  ]) {
+    assert.deepStrictEqual(imgLines(`<template>\n  ${tag}\n</template>\n`), [], tag);
+  }
+});
