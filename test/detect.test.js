@@ -3448,3 +3448,21 @@ test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigation
   ].join("\n");
   assert.deepStrictEqual(drawerLines(unusedImport), []);
 });
+
+test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => {
+  const drawerLines = (src, file = "Header.tsx") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  for (const attr of [
+    'name="bars"',
+    "name='bars'",
+    'icon="bars"',
+    "icon='bars'",
+    'name="menu"',
+  ]) {
+    assert.deepStrictEqual(drawerLines(`<FontAwesome ${attr} size={24} />\n`), [1], attr);
+  }
+
+  // Prefix-only names stay quiet
+  assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
+});
