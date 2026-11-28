@@ -2628,6 +2628,43 @@ test("keyboard-cover flags a bare TextInput on a screen file, not in a reusable 
   assert.deepStrictEqual(rulesFor(handled, "app/login.tsx"), []);
 });
 
+test("keyboard-cover stays quiet for react-native-avoid-softinput (issue #306)", () => {
+  const rulesFor = (src, file = "app/chat.tsx") => scanSource(src, file).filter((f) => f.rule === "keyboard-cover").map((f) => f.line);
+  const screen = (importLine, body) => [
+    importLine,
+    'import { TextInput, View } from "react-native";',
+    "",
+    "export default function Chat() {",
+    ...(body ? [`  ${body}`] : []),
+    "  return (",
+    "    <View>",
+    '      <TextInput placeholder="Message" />',
+    "    </View>",
+    "  );",
+    "}",
+  ].join("\n");
+  const avoid = 'import { AvoidSoftInputView } from "react-native-avoid-softinput";';
+  // Issue #306 repro: wrapped in AvoidSoftInputView
+  const wrapped = [
+    'import { TextInput } from "react-native";',
+    'import { AvoidSoftInputView } from "react-native-avoid-softinput";',
+    "",
+    "export default function Chat() {",
+    "  return (",
+    "    <AvoidSoftInputView>",
+    '      <TextInput placeholder="Message" />',
+    "    </AvoidSoftInputView>",
+    "  );",
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(rulesFor(wrapped), []);
+  // Enabled app-wide through the module-level API
+  assert.deepStrictEqual(rulesFor(screen(avoid, "AvoidSoftInput.setEnabled(true);")), []);
+  assert.deepStrictEqual(rulesFor(screen(avoid, "AvoidSoftInput.setEnabled(false);")), [8]);
+  // Imported but never used: still flagged
+  assert.deepStrictEqual(rulesFor(screen(avoid, "")), [7]);
+});
+
 test("keyboard-cover stays quiet when a screen calls a keyboard hook (issue #286)", () => {
   const rulesFor = (src, file = "app/chat.tsx") => scanSource(src, file).filter((f) => f.rule === "keyboard-cover").map((f) => f.line);
   // Issue #286 repro:
@@ -3150,6 +3187,39 @@ test("drawer-nav catches Vuetify v-navigation-drawer and VNavigationDrawer (issu
 
   const quiet = "<template><v-bottom-navigation><v-tabs /></v-bottom-navigation></template>\n";
   assert.deepStrictEqual(drawerLines(quiet), []);
+});
+
+test("drawer-nav catches Flutter's endDrawer, not a bottom navigation bar (issue #327)", () => {
+  const lines = (src, file = "home.dart") => scanSource(src, file, { platform: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => [f.line, f.severity]);
+  // Issue #327 repro:
+  const repro = [
+    "import 'package:flutter/material.dart';",
+    "",
+    "class Home extends StatelessWidget {",
+    "  @override",
+    "  Widget build(BuildContext context) {",
+    "    return Scaffold(",
+    "      endDrawer: const Drawer(child: Text('Menu')),",
+    "      body: const Text('Home'),",
+    "    );",
+    "  }",
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(lines(repro), [[7, "noticeable"]]);
+
+  // Both sides, with and without const, and the Material 3 NavigationDrawer
+  for (const line of [
+    "drawer: Drawer(child: menu),",
+    "drawer: const Drawer(child: menu),",
+    "endDrawer: Drawer(child: menu),",
+    "endDrawer: const Drawer(child: menu),",
+    "endDrawer: NavigationDrawer(children: items),",
+  ]) {
+    assert.deepStrictEqual(lines(`Scaffold(\n  ${line}\n)\n`), [[2, "noticeable"]], line);
+  }
+
+  // Quiet case: a Scaffold with only a bottom navigation bar
+  assert.deepStrictEqual(lines("Scaffold(\n  bottomNavigationBar: NavigationBar(destinations: tabs),\n  body: const Text('Home'),\n)\n"), []);
 });
 
 test("drawer-nav catches Compose DismissibleNavigationDrawer and ModalNavigationDrawer, not PermanentNavigationDrawer (issue #328)", () => {
