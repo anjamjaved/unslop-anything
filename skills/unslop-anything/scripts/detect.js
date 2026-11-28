@@ -1421,9 +1421,10 @@ const rules = [
         // A non-semantic clickable element (or href-less anchor) is only
         // keyboard- and screen-reader-accessible when it has both an
         // interactive ARIA role and a tabIndex.
+        // `data-role` and `data-tabindex` are neither, so a hyphen before the name does not count (#323).
         if (
-          /\brole\s*=\s*["'{`]*\s*(?:button|link|checkbox|menuitem(?:checkbox|radio)?|option|radio|switch|tab|textbox|combobox|gridcell|searchbox|slider|spinbutton|treeitem)\b/.test(tag) &&
-          /\btab[iI]ndex\s*=/.test(tag)
+          /(?<![\w-])role\s*=\s*["'{`]*\s*(?:button|link|checkbox|menuitem(?:checkbox|radio)?|option|radio|switch|tab|textbox|combobox|gridcell|searchbox|slider|spinbutton|treeitem)\b/.test(tag) &&
+          /(?<![\w-])tab[iI]ndex\s*=/.test(tag)
         ) {
           continue;
         }

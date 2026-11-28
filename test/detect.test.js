@@ -2823,6 +2823,39 @@ test("clickable-div flags click handlers on header, footer and figure (issue #28
   assert.deepStrictEqual(linesFor("<figcaption onClick={open}>A</figcaption>\n"), []);
 });
 
+test("clickable-div does not read data-role and data-tabindex as a role and a tab stop (issue #323)", () => {
+  const linesFor = (src, file = "Row.tsx") =>
+    scanSource(src, file)
+      .filter((f) => f.rule === "clickable-div")
+      .map((f) => f.line);
+
+  // Issue #323 repro:
+  const repro = [
+    "export const Row = ({ open }) => (",
+    '  <div data-role="button" data-tabindex="0" onClick={open}>Open</div>',
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(linesFor(repro), [2]);
+
+  // One real attribute next to a look-alike is still only one of the two
+  assert.deepStrictEqual(linesFor('<div role="button" data-tabindex="0" onClick={open}>Open</div>\n'), [1]);
+  assert.deepStrictEqual(linesFor('<div data-role="button" tabIndex={0} onClick={open}>Open</div>\n'), [1]);
+  // Other attributes that only end in role or tabindex
+  assert.deepStrictEqual(linesFor('<div data-user-role="button" tabIndex={0} onClick={open}>Open</div>\n'), [1]);
+  assert.deepStrictEqual(linesFor('<div role="button" data-row-tabindex="0" onClick={open}>Open</div>\n'), [1]);
+  assert.deepStrictEqual(linesFor('<div data-role="button" data-tabindex="0" onclick="open()">Open</div>\n', "row.html"), [1]);
+  assert.deepStrictEqual(linesFor('<div data-role="button" data-tabindex="0" @click="open">Open</div>\n', "Row.vue"), [1]);
+
+  // A real role with a real tabIndex stays quiet
+  assert.deepStrictEqual(linesFor('<div role="button" tabIndex={0} onClick={open}>Open</div>\n'), []);
+  assert.deepStrictEqual(linesFor('<div onClick={open} tabIndex={0} role="button">Open</div>\n'), []);
+  assert.deepStrictEqual(linesFor("<div\n  role=\"button\"\n  tabIndex={0}\n  onClick={open}\n>Open</div>\n"), []);
+  assert.deepStrictEqual(linesFor('<div role="button" tabindex="0" onclick="open()">Open</div>\n', "row.html"), []);
+  assert.deepStrictEqual(linesFor('<div role="button" :tabindex="0" @click="open">Open</div>\n', "Row.vue"), []);
+  // Look-alikes next to the real pair do not undo it
+  assert.deepStrictEqual(linesFor('<div data-role="row" role="button" data-tabindex="1" tabIndex={0} onClick={open}>Open</div>\n'), []);
+});
+
 test("template-theme flags create-vite's #646cff and #535bf2", () => {
   const rulesFor = (src) => scanSource(src, "index.css").map((f) => f.rule).filter((r) => r === "template-theme");
   assert.deepStrictEqual(rulesFor("a {\n  font-weight: 500;\n  color: #646cff;\n}\na:hover {\n  color: #535bf2;\n}\n"), ["template-theme"]);
