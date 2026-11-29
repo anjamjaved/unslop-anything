@@ -1107,7 +1107,8 @@ const rules = [
           if (containsNestedTag(code, end + 1, tag, innerTags)) hits.push(m.index);
         }
       } else {
-        const card = /\b(?:Elevated|Outlined|Filled)?Card\s*[({]/;
+        // Flutter's Material 3 named constructors Card.filled( and Card.outlined( are cards too (#356).
+        const card = /\b(?:Elevated|Outlined|Filled)?Card(?:\.(?:filled|outlined))?\s*[({]/;
         for (const m of matches(card, code)) {
           const open = m.index + m[0].length - 1;
           let end = closeOf(code, open);

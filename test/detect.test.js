@@ -3613,3 +3613,18 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   // Prefix-only names stay quiet
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
+
+test("nested-cards catches Flutter's Card.filled and Card.outlined (issue #356)", () => {
+  const cardLines = (src) =>
+    scanSource(src, "plans.dart", { kind: "mobile" }).filter((f) => f.rule === "nested-cards").map((f) => f.line);
+  const tree = (outer, inner) =>
+    `import 'package:flutter/material.dart';\nclass Plans extends StatelessWidget {\n  @override\n  Widget build(BuildContext context) {\n    return ${outer}(\n      child: Column(children: [${inner}(child: Text('Pro'))]),\n    );\n  }\n}\n`;
+
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Card.filled")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card.filled", "Card")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card", "Card.filled")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Card.outlined")), [5]);
+  // A single named-constructor card with no card inside stays quiet.
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Padding")), []);
+  assert.deepStrictEqual(cardLines(tree("Card.filled", "ListTile")), []);
+});
