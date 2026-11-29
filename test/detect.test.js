@@ -721,6 +721,8 @@ test("slop-gradient reads oklch() and oklab() stops", () => {
     "oklch(0.6 0.25 0.8turn), white",
     "oklab(0.6 0.1 -0.2), white", // purple
     "oklab(65% 50% -12.5%), white", // pink
+    "oklch(6e-1 0.25 290), white", // scientific notation
+    "oklch(60% 2.5E-1 2.9e2), white",
   ];
   for (const stops of flagged) assert.deepStrictEqual(rulesFor(stops), ["slop-gradient"], stops);
   const quiet = [
@@ -730,6 +732,10 @@ test("slop-gradient reads oklch() and oklab() stops", () => {
     "oklch(0.7 0.15 180), oklch(0.72 0.19 150)", // teal to green
     "oklch(0.623 0.214 259.815), white", // Tailwind v4 blue-500
     "oklab(0.6 -0.1 0.05), white", // green
+    "oklch(0 0.5 290), white", // lightness 0 is black
+    "oklch(100% 0.5 290), black", // lightness 1 is white
+    "oklch(-0.2 0.5 290), white", // clamped to black
+    "oklch(0.6 -0.25 110), white", // negative chroma is 0
   ];
   for (const stops of quiet) assert.deepStrictEqual(rulesFor(stops), [], stops);
   // Tailwind arbitrary stops write spaces as underscores.

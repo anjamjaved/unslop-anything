@@ -118,18 +118,23 @@ function cssFunctionColors(snippet) {
     out.push((hex2(r) + hex2(g) + hex2(bl)).toUpperCase());
   }
   // oklch(L C H) and oklab(L a b), converted to sRGB and clamped to its gamut.
-  // L may be a percent; C, a and b may be percents of 0.4; `none` is 0. A
+  // L may be a percent and is clamped to 0..1, with 0 and 1 read as black and
+  // white; C, a and b may be percents of 0.4; negative C is 0; `none` is 0. A
   // color with a chroma under 0.04 is a near-gray and is skipped.
-  const okNum = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+)|none)";
+  const okNum = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?|none)";
   const okRe = new RegExp(`\\b(oklch|oklab)\\(\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%|deg|grad|rad|turn)?`, "gi");
   const value = (v) => (v.toLowerCase() === "none" ? 0 : parseFloat(v));
   const gamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255;
   while ((m = okRe.exec(snippet))) {
     const [, fn, l, lPct, x, xPct, y, yUnit] = m;
-    const L = lPct ? value(l) / 100 : value(l);
+    const L = Math.min(1, Math.max(0, lPct ? value(l) / 100 : value(l)));
+    if (L === 0 || L === 1) {
+      out.push(L ? "FFFFFF" : "000000");
+      continue;
+    }
     let a, b;
     if (fn.toLowerCase() === "oklch") {
-      const chroma = xPct ? (value(x) * 0.4) / 100 : value(x);
+      const chroma = Math.max(0, xPct ? (value(x) * 0.4) / 100 : value(x));
       if (yUnit === "%") continue;
       const toRad = ({ turn: 360, rad: 180 / Math.PI, grad: 0.9 }[(yUnit || "").toLowerCase()] || 1) * (Math.PI / 180);
       [a, b] = [chroma * Math.cos(value(y) * toRad), chroma * Math.sin(value(y) * toRad)];
