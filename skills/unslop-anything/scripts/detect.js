@@ -919,9 +919,8 @@ function glowLayers(list) {
     }
   }
   return layers.filter((layer) => {
-    if (!/\binset\b/.test(layer)) return true;
-    const lengths = layer.replace(/[a-z]+\([^)]*\)|#[0-9a-f]+/gi, " ").match(/-?\d*\.?\d+(?:px|rem|em)?\b/g) || [];
-    return lengths.length >= 3 && parseFloat(lengths[2]) > 0;
+    const lengths = layer.replace(/[a-z]+\([^)]*\)|#[0-9a-f]+/gi, " ").match(/\$\{[^}]+\}(?:px|rem|em)?|-?\d*\.?\d+(?:px|rem|em)?\b/g) || [];
+    return lengths.length >= 3 && (lengths[2].startsWith("${") || parseFloat(lengths[2]) > 0);
   });
 }
 

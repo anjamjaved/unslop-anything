@@ -3613,3 +3613,40 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   // Prefix-only names stay quiet
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
+
+test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () => {
+  const glowLines = (src, file = "a.css") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "glow-shadow").map((f) => f.line);
+
+  // Quiet: solid focus rings with zero blur (CSS, Tailwind arbitrary, JS style object)
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px #3b82f6;\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines('<button className="focus:shadow-[0_0_0_3px_rgba(59,130,246,0.5)]">x</button>\n', "a.tsx"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines('const s = { boxShadow: "0 0 0 3px rgba(13, 110, 253, 0.25)" };\n', "a.tsx"),
+    [],
+  );
+
+  // Flagged: blurred colored glows, standalone or paired with a focus ring
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 24px rgba(124, 58, 237, 0.5);\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25), 0 0 24px rgba(124, 58, 237, 0.5);\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('<button className="shadow-[0_0_0_3px_rgba(59,130,246,0.5),0_0_24px_rgba(124,58,237,0.5)]">x</button>\n', "a.tsx"),
+    [1],
+  );
+});
