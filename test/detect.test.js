@@ -3696,4 +3696,25 @@ test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () =>
     glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px var(--accent);\n}\n"),
     [],
   );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: var(--x) 0 0 3px var(--accent);\n}\n"),
+    [],
+  );
+  // Flagged: signed/exponent lengths, nested template braces, and var() offset + var() color
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 +24px #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 2e1px #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('const s = { boxShadow: `0 0 ${({ blur: 24 }).blur}px #7c3aed` };\n', "a.tsx"),
+    [1],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: var(--x) 0 24px var(--accent);\n}\n"),
+    [2],
+  );
 });
