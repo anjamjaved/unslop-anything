@@ -3631,12 +3631,26 @@ test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", (
   for (const attr of ['name="creation"', "name='creation'", 'icon="creation"', 'name="creation-outline"', 'icon="creation-outline"']) {
     assert.deepStrictEqual(sparkleLines(`<MaterialCommunityIcons ${attr} size={20} />\n`, "AskButton.tsx", "mobile"), [1], attr);
   }
+  // Spaces around =, a static JSX string, other icon components, and handlers before the name.
+  for (const src of [
+    '<MaterialCommunityIcons name = "creation" />\n',
+    '<MaterialCommunityIcons name={"creation"} />\n',
+    "<MaterialCommunityIcons icon={ 'creation-outline' } />\n",
+    '<ion-icon name="creation"></ion-icon>\n',
+    '<Icon name="creation" />\n',
+    '<MaterialCommunityIcons onPress={() => ask()} name="creation" />\n',
+  ]) {
+    assert.deepStrictEqual(sparkleLines(src, "AskButton.tsx", "mobile"), [1], src);
+  }
 
   // creation as an ordinary word stays quiet.
   for (const src of [
     'const sort = { sortBy: "creation" };\n',
     '<Select name="creationDate" />\n',
     '<input name="creation-date" />\n',
+    // a form field named creation is not an icon
+    '<input name="creation" />\n',
+    '<TextField name={"creation"} label="Created" />\n',
     "const mdiCreationDate = 1;\n",
     '<i class="mdi mdi-creation-date"></i>\n',
   ]) {

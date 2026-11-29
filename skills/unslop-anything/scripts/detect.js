@@ -1168,11 +1168,16 @@ const rules = [
       // Fluent UI names its sparkle SparkleRegular, SparkleFilled, or sized like Sparkle24Regular (#324).
       // Material Design Icons (@mdi/font, @mdi/js, Vuetify, MaterialCommunityIcons) call it
       // creation (#357). That is an ordinary word, so only mdi-creation, mdiCreation and an
-      // icon or name attribute count, as drawer-nav does for name="menu".
-      const mdi = /(?<![\w-])mdi-creation(?:-outline)?(?![\w-])|\bmdiCreation(?:Outline)?\b|\b(?:name|icon)=["']creation(?:-outline)?["']/;
+      // icon or name attribute count, as drawer-nav does for name="menu". A name attribute
+      // counts only on an icon component (MaterialCommunityIcons, ion-icon), since
+      // <input name="creation"> names a form field.
+      const mdi = /(?<![\w-])mdi-creation(?:-outline)?(?![\w-])|\bmdiCreation(?:Outline)?\b|\b(name|icon)\s*=\s*\{?\s*["']creation(?:-outline)?["']/;
       const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b/;
       const hits = [...matches(re, code)].map((m) => m.index);
-      for (const m of matches(mdi, code)) hits.push(m.index);
+      for (const m of matches(mdi, code)) {
+        if (m[1] === "name" && !/^<[\w.:-]*icon/i.test(code.slice(code.lastIndexOf("<", m.index)))) continue;
+        hits.push(m.index);
+      }
 
       for (const literal of stringLiterals(code, stack)) {
         if (symbol.test(literal.contents)) hits.push(literal.start);
