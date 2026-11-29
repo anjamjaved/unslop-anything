@@ -946,7 +946,7 @@ const rules = [
     severity: "noticeable",
     stacks: null,
     message: "Purple, indigo, or pink gradient: the default AI palette.",
-    fix: "Use a flat surface from the theme. Keep a gradient only if it comes from the brand (logo, icon) and record that in .unslop-anything/decisions.md.",
+    fix: "Use a flat surface from the theme. Keep a gradient only if it comes from the brand (logo, icon) and record that as a Keep line under Brand in .unslop-anything/chart.md.",
     find({ code, stack, file }) {
       if (/icon|logo|brand/i.test(path.basename(file))) return [];
       const hits = [];
