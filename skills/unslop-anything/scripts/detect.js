@@ -920,7 +920,7 @@ function glowLayers(list) {
   }
   return layers.filter((layer) => {
     const lengths = layer.replace(/[a-z]+\([^)]*\)|#[0-9a-f]+/gi, " ").match(/\$\{[^}]+\}(?:px|rem|em)?|-?\d*\.?\d+(?:px|rem|em)?\b/g) || [];
-    return lengths.length >= 3 && (lengths[2].startsWith("${") || parseFloat(lengths[2]) > 0);
+    return lengths.length === 0 || (lengths.length >= 3 && (lengths[2].startsWith("${") || parseFloat(lengths[2]) > 0));
   });
 }
 

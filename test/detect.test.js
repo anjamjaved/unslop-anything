@@ -3649,4 +3649,13 @@ test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () =>
     glowLines('<button className="shadow-[0_0_0_3px_rgba(59,130,246,0.5),0_0_24px_rgba(124,58,237,0.5)]">x</button>\n', "a.tsx"),
     [1],
   );
+  // Flagged: Tailwind arbitrary color-only shadow utilities (no length tokens)
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[#7c3aed]">x</div>\n', "a.tsx"),
+    [1],
+  );
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[rgba(124,58,237,0.5)]">x</div>\n', "a.tsx"),
+    [1],
+  );
 });
