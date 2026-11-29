@@ -905,7 +905,45 @@ function isBackgroundSafeArea(code, index) {
   return false;
 }
 
-function glowLayers(list) {
+const CSS_LENGTH_UNIT = "(?:px|rem|em|ex|ch|cap|ic|lh|rlh|vh|vw|vi|vb|vmin|vmax|svh|svw|svi|svb|svmin|svmax|lvh|lvw|lvi|lvb|lvmin|lvmax|dvh|dvw|dvi|dvb|dvmin|dvmax|cqw|cqh|cqi|cqb|cqmin|cqmax|cm|mm|q|in|pt|pc)";
+const CSS_NUM_LENGTH = new RegExp(`^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?${CSS_LENGTH_UNIT}?$`, "i");
+const CSS_TPL_LENGTH = new RegExp(`^\\$\\{.+\\}${CSS_LENGTH_UNIT}?$`, "i");
+const CSS_MATH_FN = /^(?:calc|min|max|clamp|abs|sign|round|mod|rem|env)\(/i;
+const CSS_SHADOW_KW = /^(?:inset|!important|none|inherit|initial|unset|revert|revert-layer)$/i;
+
+function shadowTokens(layer) {
+  const tokens = [];
+  let paren = 0;
+  let brace = 0;
+  let start = -1;
+  for (let i = 0; i <= layer.length; i++) {
+    const c = layer[i];
+    if (c === "(") {
+      if (start === -1) start = i;
+      paren++;
+    } else if (c === ")" && paren > 0) {
+      paren--;
+    } else if (c === "$" && layer[i + 1] === "{") {
+      if (start === -1) start = i;
+      brace++;
+      i++;
+    } else if (c === "{" && brace > 0) {
+      brace++;
+    } else if (c === "}" && brace > 0) {
+      brace--;
+    } else if ((i === layer.length || /\s/.test(c)) && paren === 0 && brace === 0) {
+      if (start !== -1) {
+        tokens.push(layer.slice(start, i));
+        start = -1;
+      }
+    } else if (start === -1 && i < layer.length && !/\s/.test(c)) {
+      start = i;
+    }
+  }
+  return tokens;
+}
+
+function glowLayers(list, stack) {
   const layers = [];
   let depth = 0;
   let start = 0;
@@ -919,9 +957,20 @@ function glowLayers(list) {
     }
   }
   return layers.filter((layer) => {
-    if (!/\binset\b/.test(layer)) return true;
-    const lengths = layer.replace(/[a-z]+\([^)]*\)|#[0-9a-f]+/gi, " ").match(/-?\d*\.?\d+(?:px|rem|em)?\b/g) || [];
-    return lengths.length >= 3 && parseFloat(lengths[2]) > 0;
+    const tokens = shadowTokens(layer);
+    const isFixedLength = (t) => CSS_NUM_LENGTH.test(t) || CSS_TPL_LENGTH.test(t) || CSS_MATH_FN.test(t);
+    const hasNonVarColor = tokens.some((t) => !isFixedLength(t) && !CSS_SHADOW_KW.test(t) && !/^var\(/i.test(t));
+    let colorVarIdx = -1;
+    if (!hasNonVarColor) {
+      colorVarIdx = tokens.findIndex((t) => /^var\(/i.test(t) && isGlowValue(t, stack));
+      if (colorVarIdx === -1) {
+        for (let i = tokens.length - 1; i >= 0; i--) {
+          if (/^var\(/i.test(tokens[i])) { colorVarIdx = i; break; }
+        }
+      }
+    }
+    const lengths = tokens.filter((t, i) => isFixedLength(t) || (/^var\(/i.test(t) && i !== colorVarIdx));
+    return lengths.length === 0 || (lengths.length >= 3 && (!CSS_NUM_LENGTH.test(lengths[2]) || parseFloat(lengths[2]) > 0));
   });
 }
 
@@ -946,7 +995,7 @@ const rules = [
     severity: "noticeable",
     stacks: null,
     message: "Purple, indigo, or pink gradient: the default AI palette.",
-    fix: "Use a flat surface from the theme. Keep a gradient only if it comes from the brand (logo, icon) and record that in .unslop-anything/decisions.md.",
+    fix: "Use a flat surface from the theme. Keep a gradient only if it comes from the brand (logo, icon) and record that as a Keep line under Brand in .unslop-anything/chart.md.",
     find({ code, stack, file }) {
       if (/icon|logo|brand/i.test(path.basename(file))) return [];
       const hits = [];
@@ -1029,7 +1078,7 @@ const rules = [
       // Native's text glow (#201); a filter drop-shadow() is one shadow (#199).
       for (const m of matches(/\.shadow\(\s*color:\s*([^,)]+)|(?:shadowColor|textShadowColor)\s*[:=]\s*["']?([^"',;\n}]+)|(?:ambientColor|spotColor)\s*=\s*([^,)\n]+)|\b(?:BoxShadow|Shadow)\(\s*color:\s*([^,)\n]+)|(?:box|text)-shadow:\s*([^;\n]+)|\bshadow-((?:purple|violet|indigo|pink|fuchsia|blue|cyan|teal|sky)-\d{2,3})\b|\bshadow-\[([^\]\n]+)\]|\bdrop-shadow\(((?:[^()\n]|\([^()\n]*\))*)\)|\b(?:box|text)Shadow\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)/, code)) {
         const raw = m.slice(1).find(Boolean) || "";
-        const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " ")) : raw ? [raw] : [];
+        const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
       }
       return hits;
@@ -1107,7 +1156,8 @@ const rules = [
           if (containsNestedTag(code, end + 1, tag, innerTags)) hits.push(m.index);
         }
       } else {
-        const card = /\b(?:Elevated|Outlined|Filled)?Card\s*[({]/;
+        // Flutter's Material 3 named constructors Card.filled( and Card.outlined( are cards too (#356).
+        const card = /\b(?:Elevated|Outlined|Filled)?Card(?:\.(?:filled|outlined))?\s*[({]/;
         for (const m of matches(card, code)) {
           const open = m.index + m[0].length - 1;
           let end = closeOf(code, open);
@@ -1532,7 +1582,9 @@ const rules = [
       const hits = [];
       // Each opening tag is read to its real end first, so an arrow function in an earlier
       // attribute (`onKeyDown={(e) => ...}`) does not hide the click handler after it.
-      for (const m of matches(/<(?:div|span|li|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure)(?=[\s/>])/, code)) {
+      // An icon written as <i> (Font Awesome, Bootstrap Icons) or an inline <svg> with a click
+      // handler is just as unreachable by keyboard (#358); <input>, <iframe> and <svgIcon> are other tags.
+      for (const m of matches(/<(?:div|span|li|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure|i|svg)(?=[\s/>])/, code)) {
         const end = tagEnd(code, m.index + m[0].length);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         // Only this element's own attributes: a nested element inside {...} is checked on its own.
@@ -1579,7 +1631,10 @@ const rules = [
         hits.push(m.index);
       }
       if (!/focus-visible/.test(code)) {
-        for (const m of matches(/outline:\s*(?:["']?none["']?|0\b)/, code)) hits.push(m.index);
+        // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
+        // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
+        // in any unit, with no dot, digit or letter after it (#359).
+        for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) hits.push(m.index);
         // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
         // in a JS style object (#250) remove the focus outline just the same.
         for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) hits.push(m.index);
