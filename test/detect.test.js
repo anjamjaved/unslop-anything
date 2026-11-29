@@ -3613,3 +3613,15 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   // Prefix-only names stay quiet
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
+
+test("focus-removed leaves a decimal outline width like outline: 0.125rem alone (issue #359)", () => {
+  const focusLines = (src) =>
+    scanSource(src, "focus.css", { kind: "web" }).filter((f) => f.rule === "focus-removed").map((f) => f.line);
+
+  for (const decl of ["outline: 0.125rem solid #1d4ed8;", "outline: 0.5px dotted red;", "outline: 0.2em auto;", "outline: .5px solid;"]) {
+    assert.deepStrictEqual(focusLines(`.button:focus {\n  ${decl}\n}\n`), [], decl);
+  }
+  for (const decl of ["outline: 0", "outline: 0;", "outline: 0px;", "outline: none;", "outline: 0 none;"]) {
+    assert.deepStrictEqual(focusLines(`.button:focus {\n  ${decl}\n}\n`), [2], decl);
+  }
+});
