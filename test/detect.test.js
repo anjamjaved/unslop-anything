@@ -3613,3 +3613,33 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   // Prefix-only names stay quiet
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
+
+test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", () => {
+  const sparkleLines = (src, file, kind) =>
+    scanSource(src, file, { kind }).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+
+  // @mdi/font class names, as in Vuetify's prepend-icon.
+  for (const name of ["mdi-creation", "mdi-creation-outline"]) {
+    assert.deepStrictEqual(sparkleLines(`<template>\n  <v-btn prepend-icon="${name}">Ask</v-btn>\n</template>\n`, "AskButton.vue", "web"), [2], name);
+    assert.deepStrictEqual(sparkleLines(`<i class="mdi ${name}"></i>\n`, "ask.html", "web"), [1], name);
+  }
+  // @mdi/js path exports.
+  for (const name of ["mdiCreation", "mdiCreationOutline"]) {
+    assert.deepStrictEqual(sparkleLines(`import { ${name} } from "@mdi/js";\n`, "icons.ts", "web"), [1], name);
+  }
+  // MaterialCommunityIcons in @expo/vector-icons, and icon= attributes.
+  for (const attr of ['name="creation"', "name='creation'", 'icon="creation"', 'name="creation-outline"', 'icon="creation-outline"']) {
+    assert.deepStrictEqual(sparkleLines(`<MaterialCommunityIcons ${attr} size={20} />\n`, "AskButton.tsx", "mobile"), [1], attr);
+  }
+
+  // creation as an ordinary word stays quiet.
+  for (const src of [
+    'const sort = { sortBy: "creation" };\n',
+    '<Select name="creationDate" />\n',
+    '<input name="creation-date" />\n',
+    "const mdiCreationDate = 1;\n",
+    '<i class="mdi mdi-creation-date"></i>\n',
+  ]) {
+    assert.deepStrictEqual(sparkleLines(src, "a.tsx", "web"), [], src);
+  }
+});
