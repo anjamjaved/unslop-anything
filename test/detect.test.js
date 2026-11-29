@@ -1899,6 +1899,28 @@ test("the installer rejects an unknown agent before it copies anything", () => {
   }
 });
 
+test("the installer rejects a mistyped command before it copies anything", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const { spawnSync } = require("child_process");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
+  try {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "detct", "src/"], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      cwd,
+      encoding: "utf8",
+    });
+    assert.strictEqual(run.status, 1);
+    assert.match(run.stderr, /Unknown command detct/);
+    assert.deepStrictEqual(fs.readdirSync(home), []);
+    assert.deepStrictEqual(fs.readdirSync(cwd), []);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("the installer installs --agent codex,cursor once into the shared .agents folder", () => {
   const fs = require("fs");
   const os = require("os");
