@@ -56,6 +56,9 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i].startsWith("-") && !known.includes(args[i])) {
     console.error(`Unknown option ${args[i]}\n\n${usage}`);
     process.exit(1);
+  } else if (!args[i].startsWith("-")) {
+    console.error(`Unknown command ${args[i]}\n\n${usage}`);
+    process.exit(1);
   }
 }
 
