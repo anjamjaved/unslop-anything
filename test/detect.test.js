@@ -1899,6 +1899,28 @@ test("the installer rejects an unknown agent before it copies anything", () => {
   }
 });
 
+test("the installer rejects a mistyped command before it copies anything", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const { spawnSync } = require("child_process");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
+  try {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "detct", "src/"], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      cwd,
+      encoding: "utf8",
+    });
+    assert.strictEqual(run.status, 1);
+    assert.match(run.stderr, /Unknown command detct/);
+    assert.deepStrictEqual(fs.readdirSync(home), []);
+    assert.deepStrictEqual(fs.readdirSync(cwd), []);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("the installer installs --agent codex,cursor once into the shared .agents folder", () => {
   const fs = require("fs");
   const os = require("os");
@@ -3619,4 +3641,162 @@ test("slop-gradient's fix points to the Brand section of .unslop-anything/chart.
   assert.match(fix, /\.unslop-anything\/chart\.md/);
   assert.match(fix, /Brand/);
   assert.doesNotMatch(fix, /decisions\.md/);
+});
+
+test("clickable-div catches click handlers on i and svg icon elements (issue #358)", () => {
+  const clickLines = (src, file = "Toast.tsx") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "clickable-div").map((f) => f.line);
+
+  const toast = [
+    "export function Toast({ onClose }) {",
+    "  return (",
+    '    <div className="toast">',
+    "      <p>Saved</p>",
+    '      <i className="fa fa-xmark" onClick={onClose} />',
+    '      <svg viewBox="0 0 16 16" onClick={onClose}><path d="M4 4l8 8M12 4l-8 8" /></svg>',
+    '      <span className="close" onClick={onClose}>x</span>',
+    "    </div>",
+    "  );",
+    "}",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(clickLines(toast), [5, 6, 7]);
+
+  for (const [src, file] of [
+    ['<i class="mdi mdi-close" @click="close"></i>\n', "Close.vue"],
+    ['<svg viewBox="0 0 16 16" (click)="close()"></svg>\n', "close.component.html"],
+    ['<i class="bi bi-x" onclick="closeToast()"></i>\n', "toast.html"],
+  ]) {
+    assert.deepStrictEqual(clickLines(src, file), [1], src);
+  }
+
+  for (const src of [
+    '<svg role="button" tabIndex={0} onClick={onClose} viewBox="0 0 16 16" />\n',
+    '<input type="checkbox" onClick={toggle} />\n',
+    '<iframe src="/x" onClick={noop} />\n',
+    "<svgIcon onClick={onClose} />\n",
+    '<i className="fa fa-check" />\n',
+  ]) {
+    assert.deepStrictEqual(clickLines(src), [], src);
+  }
+});
+
+test("nested-cards catches Flutter's Card.filled and Card.outlined (issue #356)", () => {
+  const cardLines = (src) =>
+    scanSource(src, "plans.dart", { kind: "mobile" }).filter((f) => f.rule === "nested-cards").map((f) => f.line);
+  const tree = (outer, inner) =>
+    `import 'package:flutter/material.dart';\nclass Plans extends StatelessWidget {\n  @override\n  Widget build(BuildContext context) {\n    return ${outer}(\n      child: Column(children: [${inner}(child: Text('Pro'))]),\n    );\n  }\n}\n`;
+
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Card.filled")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card.filled", "Card")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card", "Card.filled")), [5]);
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Card.outlined")), [5]);
+  // A single named-constructor card with no card inside stays quiet.
+  assert.deepStrictEqual(cardLines(tree("Card.outlined", "Padding")), []);
+  assert.deepStrictEqual(cardLines(tree("Card.filled", "ListTile")), []);
+});
+
+test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () => {
+  const glowLines = (src, file = "a.css") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "glow-shadow").map((f) => f.line);
+
+  // Quiet: solid focus rings with zero blur (CSS, Tailwind arbitrary, JS style object)
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px #3b82f6;\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines('<button className="focus:shadow-[0_0_0_3px_rgba(59,130,246,0.5)]">x</button>\n', "a.tsx"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines('const s = { boxShadow: "0 0 0 3px rgba(13, 110, 253, 0.25)" };\n', "a.tsx"),
+    [],
+  );
+
+  // Flagged: blurred colored glows, standalone or paired with a focus ring
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 24px rgba(124, 58, 237, 0.5);\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25), 0 0 24px rgba(124, 58, 237, 0.5);\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('<button className="shadow-[0_0_0_3px_rgba(59,130,246,0.5),0_0_24px_rgba(124,58,237,0.5)]">x</button>\n', "a.tsx"),
+    [1],
+  );
+  // Flagged: Tailwind arbitrary color-only shadow utilities (no length tokens)
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[#7c3aed]">x</div>\n', "a.tsx"),
+    [1],
+  );
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[rgba(124,58,237,0.5)]">x</div>\n', "a.tsx"),
+    [1],
+  );
+  // Flagged: other CSS length units and length functions in blur position
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 10vh #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 2ch #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 8pt #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 calc(12px + 4px) #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 var(--blur) #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: var(--accent) 0 0 24px;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[var(--accent)]">x</div>\n', "a.tsx"),
+    [1],
+  );
+  // Quiet: var() offset does not shift spread into blur position
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: var(--x) 0 0 3px #3b82f6;\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px var(--accent);\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: var(--x) 0 0 3px var(--accent);\n}\n"),
+    [],
+  );
+  // Flagged: signed/exponent lengths, nested template braces, and var() offset + var() color
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 +24px #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 2e1px #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('const s = { boxShadow: `0 0 ${({ blur: 24 }).blur}px #7c3aed` };\n', "a.tsx"),
+    [1],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: var(--x) 0 24px var(--accent);\n}\n"),
+    [2],
+  );
 });
