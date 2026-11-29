@@ -83,8 +83,8 @@ function hexColors(snippet, stack) {
   return out;
 }
 
-// rgb()/rgba() and hsl()/hsla() colors in a snippet, as uppercase hex, so they can
-// go through the same checks as hex stops. Commas or spaces both work
+// rgb()/rgba(), hsl()/hsla() and oklch()/oklab() colors in a snippet, as
+// uppercase hex, so they can go through the same checks as hex stops. Commas or spaces both work
 // (`rgb(124, 58, 237)`, `rgb(124 58 237 / 50%)`, `hsl(262 83% 58%)`, or Tailwind
 // `rgb(124_58_237)`); alpha is ignored.
 function cssFunctionColors(snippet) {
@@ -116,6 +116,37 @@ function cssFunctionColors(snippet) {
       [r, g, bl] = [hue(h + 1 / 3) * 255, hue(h) * 255, hue(h - 1 / 3) * 255];
     }
     out.push((hex2(r) + hex2(g) + hex2(bl)).toUpperCase());
+  }
+  // oklch(L C H) and oklab(L a b), converted to sRGB and clamped to its gamut.
+  // L may be a percent; C, a and b may be percents of 0.4; `none` is 0. A
+  // color with a chroma under 0.04 is a near-gray and is skipped.
+  const okNum = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+)|none)";
+  const okRe = new RegExp(`\\b(oklch|oklab)\\(\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%|deg|grad|rad|turn)?`, "gi");
+  const value = (v) => (v.toLowerCase() === "none" ? 0 : parseFloat(v));
+  const gamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255;
+  while ((m = okRe.exec(snippet))) {
+    const [, fn, l, lPct, x, xPct, y, yUnit] = m;
+    const L = lPct ? value(l) / 100 : value(l);
+    let a, b;
+    if (fn.toLowerCase() === "oklch") {
+      const chroma = xPct ? (value(x) * 0.4) / 100 : value(x);
+      if (yUnit === "%") continue;
+      const toRad = ({ turn: 360, rad: 180 / Math.PI, grad: 0.9 }[(yUnit || "").toLowerCase()] || 1) * (Math.PI / 180);
+      [a, b] = [chroma * Math.cos(value(y) * toRad), chroma * Math.sin(value(y) * toRad)];
+    } else {
+      if (yUnit && yUnit !== "%") continue;
+      [a, b] = [xPct ? (value(x) * 0.4) / 100 : value(x), yUnit ? (value(y) * 0.4) / 100 : value(y)];
+    }
+    if (Math.hypot(a, b) < 0.04) continue;
+    const lc = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const mc = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const sc = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [
+      4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+      -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+      -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc,
+    ].map((v) => hex2(gamma(Math.min(1, Math.max(0, v)))));
+    out.push(rgb.join("").toUpperCase());
   }
   return out;
 }
