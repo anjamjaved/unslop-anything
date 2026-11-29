@@ -3621,7 +3621,7 @@ test("focus-removed leaves a decimal outline width like outline: 0.125rem alone 
   for (const decl of ["outline: 0.125rem solid #1d4ed8;", "outline: 0.5px dotted red;", "outline: 0.2em auto;", "outline: .5px solid;", "outline: 0.05px solid;", "outline: 0.50px solid;"]) {
     assert.deepStrictEqual(focusLines(`.button:focus {\n  ${decl}\n}\n`), [], decl);
   }
-  for (const decl of ["outline: 0", "outline: 0;", "outline: 0px;", "outline: none;", "outline: 0 none;", "outline: 0.0px solid;", "outline: 0.00;", "outline: .0;"]) {
+  for (const decl of ["outline: 0", "outline: 0;", "outline: 0px;", "outline: none;", "outline: 0 none;", "outline: 0.0px solid;", "outline: 0.00;", "outline: .0;", "outline: 0.0rem solid;", "outline: 0em;", "outline: .0EM solid;", "outline: 0rem;"]) {
     assert.deepStrictEqual(focusLines(`.button:focus {\n  ${decl}\n}\n`), [2], decl);
   }
 });
