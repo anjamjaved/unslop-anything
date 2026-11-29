@@ -1565,8 +1565,9 @@ const rules = [
       }
       if (!/focus-visible/.test(code)) {
         // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
-        // a visible ring), so a dot or digit after the zero rules it out, as for outline-width (#359).
-        for (const m of matches(/outline:\s*(?:["']?none["']?|0(?:px)?(?![.\d])\b)/, code)) hits.push(m.index);
+        // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0px`, `.0`),
+        // with no dot or digit after it (#359).
+        for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:px)?(?![.\d])\b)/, code)) hits.push(m.index);
         // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
         // in a JS style object (#250) remove the focus outline just the same.
         for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) hits.push(m.index);
