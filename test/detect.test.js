@@ -3861,3 +3861,43 @@ test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () =>
     [2],
   );
 });
+
+test("drawer-nav catches Android XML's DrawerLayout, androidx and support library (issue #355)", () => {
+  const drawerLines = (src, file = "activity_main.xml") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  const androidx = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    "<androidx.drawerlayout.widget.DrawerLayout",
+    '    xmlns:android="http://schemas.android.com/apk/res/android"',
+    '    android:id="@+id/drawer_layout"',
+    '    android:layout_width="match_parent"',
+    '    android:layout_height="match_parent">',
+    '    <FrameLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent" />',
+    '    <com.google.android.material.navigation.NavigationView android:id="@+id/nav_view" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="start" />',
+    "</androidx.drawerlayout.widget.DrawerLayout>",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(androidx), [2]);
+
+  const support = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    "<android.support.v4.widget.DrawerLayout",
+    '    xmlns:android="http://schemas.android.com/apk/res/android"',
+    '    android:layout_width="match_parent"',
+    '    android:layout_height="match_parent">',
+    '    <ListView android:id="@+id/left_drawer" android:layout_width="240dp" android:layout_height="match_parent" android:layout_gravity="start" />',
+    "</android.support.v4.widget.DrawerLayout>",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(support), [2]);
+
+  const quiet = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android">',
+    '    <FrameLayout android:id="@+id/content" />',
+    '    <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/nav" />',
+    "</androidx.coordinatorlayout.widget.CoordinatorLayout>",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(quiet), []);
+
+  assert.deepStrictEqual(drawerLines("<FrameLayout>\n  <!-- <androidx.drawerlayout.widget.DrawerLayout /> -->\n</FrameLayout>\n"), []);
+});
