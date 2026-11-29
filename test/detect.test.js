@@ -3613,3 +3613,41 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   // Prefix-only names stay quiet
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
+
+test("clickable-div catches click handlers on i and svg icon elements (issue #358)", () => {
+  const clickLines = (src, file = "Toast.tsx") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "clickable-div").map((f) => f.line);
+
+  const toast = [
+    "export function Toast({ onClose }) {",
+    "  return (",
+    '    <div className="toast">',
+    "      <p>Saved</p>",
+    '      <i className="fa fa-xmark" onClick={onClose} />',
+    '      <svg viewBox="0 0 16 16" onClick={onClose}><path d="M4 4l8 8M12 4l-8 8" /></svg>',
+    '      <span className="close" onClick={onClose}>x</span>',
+    "    </div>",
+    "  );",
+    "}",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(clickLines(toast), [5, 6, 7]);
+
+  for (const [src, file] of [
+    ['<i class="mdi mdi-close" @click="close"></i>\n', "Close.vue"],
+    ['<svg viewBox="0 0 16 16" (click)="close()"></svg>\n', "close.component.html"],
+    ['<i class="bi bi-x" onclick="closeToast()"></i>\n', "toast.html"],
+  ]) {
+    assert.deepStrictEqual(clickLines(src, file), [1], src);
+  }
+
+  for (const src of [
+    '<svg role="button" tabIndex={0} onClick={onClose} viewBox="0 0 16 16" />\n',
+    '<input type="checkbox" onClick={toggle} />\n',
+    '<iframe src="/x" onClick={noop} />\n',
+    "<svgIcon onClick={onClose} />\n",
+    '<i className="fa fa-check" />\n',
+  ]) {
+    assert.deepStrictEqual(clickLines(src), [], src);
+  }
+});
