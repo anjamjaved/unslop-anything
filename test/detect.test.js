@@ -3658,4 +3658,42 @@ test("glow-shadow skips box-shadow focus rings with no blur (issue #360)", () =>
     glowLines('<div className="shadow-lg shadow-[rgba(124,58,237,0.5)]">x</div>\n', "a.tsx"),
     [1],
   );
+  // Flagged: other CSS length units and length functions in blur position
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 10vh #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 2ch #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 8pt #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 calc(12px + 4px) #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: 0 0 var(--blur) #7c3aed;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines(".card {\n  box-shadow: var(--accent) 0 0 24px;\n}\n"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    glowLines('<div className="shadow-lg shadow-[var(--accent)]">x</div>\n', "a.tsx"),
+    [1],
+  );
+  // Quiet: var() offset does not shift spread into blur position
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: var(--x) 0 0 3px #3b82f6;\n}\n"),
+    [],
+  );
+  assert.deepStrictEqual(
+    glowLines(".btn:focus {\n  box-shadow: 0 0 0 3px var(--accent);\n}\n"),
+    [],
+  );
 });
