@@ -3639,6 +3639,8 @@ test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", (
     '<ion-icon name="creation"></ion-icon>\n',
     '<Icon name="creation" />\n',
     '<MaterialCommunityIcons onPress={() => ask()} name="creation" />\n',
+    '<MaterialCommunityIcons onPress={() => count < 2 && ask()} name="creation" />\n',
+    '<MaterialCommunityIcons onPress={() => count > 2 && ask()} name="creation" />\n',
   ]) {
     assert.deepStrictEqual(sparkleLines(src, "AskButton.tsx", "mobile"), [1], src);
   }
@@ -3651,6 +3653,9 @@ test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", (
     // a form field named creation is not an icon
     '<input name="creation" />\n',
     '<TextField name={"creation"} label="Created" />\n',
+    // a braced value that goes on past the string is some other name
+    '<MaterialCommunityIcons name={"creation" + "Date"} />\n',
+    "<MaterialCommunityIcons icon={'creation' + suffix} />\n",
     "const mdiCreationDate = 1;\n",
     '<i class="mdi mdi-creation-date"></i>\n',
   ]) {

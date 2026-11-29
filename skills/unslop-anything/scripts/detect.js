@@ -1171,11 +1171,16 @@ const rules = [
       // icon or name attribute count, as drawer-nav does for name="menu". A name attribute
       // counts only on an icon component (MaterialCommunityIcons, ion-icon), since
       // <input name="creation"> names a form field.
-      const mdi = /(?<![\w-])mdi-creation(?:-outline)?(?![\w-])|\bmdiCreation(?:Outline)?\b|\b(name|icon)\s*=\s*\{?\s*["']creation(?:-outline)?["']/;
+      // A value in braces must be the whole expression: {"creation"}, not {"creation" + "Date"}.
+      const mdi = /(?<![\w-])mdi-creation(?:-outline)?(?![\w-])|\bmdiCreation(?:Outline)?\b|\b(name|icon)\s*=\s*(?:["']creation(?:-outline)?["']|\{\s*["']creation(?:-outline)?["']\s*\})/;
       const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b/;
       const hits = [...matches(re, code)].map((m) => m.index);
       for (const m of matches(mdi, code)) {
-        if (m[1] === "name" && !/^<[\w.:-]*icon/i.test(code.slice(code.lastIndexOf("<", m.index)))) continue;
+        if (m[1] === "name") {
+          // The owning tag is the last < that starts a tag name, so `count < 2` in a handler is skipped.
+          const tag = [...code.slice(Math.max(0, m.index - 2000), m.index).matchAll(/<([A-Za-z][\w.:-]*)/g)].pop();
+          if (!/icon/i.test(tag?.[1] ?? "")) continue;
+        }
         hits.push(m.index);
       }
 
