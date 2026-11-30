@@ -2326,6 +2326,22 @@ test("sparkle-icon flags the singular and combined icon names", () => {
   assert.deepStrictEqual(rulesFor("<SparkleCounter />\n"), []);
 });
 
+test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons", () => {
+  const rulesFor = (src) => scanSource(src, "a.html").map((f) => f.rule);
+  assert.deepStrictEqual(rulesFor('<ion-icon name="sparkles-outline"></ion-icon>\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('<ion-icon name="sparkles-sharp"></ion-icon>\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('<ion-icon name="sparkles"></ion-icon>\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor("<ion-icon [name]=\"'sparkles-outline'\"></ion-icon>\n"), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor("<ion-icon [icon]=\"'sparkles-outline'\"></ion-icon>\n"), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor("<IonIcon icon={sparklesOutline} />\n"), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('import { sparklesSharp } from "ionicons/icons";\n'), ["sparkle-icon"]);
+  // A form field or a CSS class that only shares the prefix stays quiet.
+  assert.deepStrictEqual(rulesFor('<input name="sparkles-outline" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<div class="sparkles-outline-card"></div>\n'), []);
+  // A bare camelCase identifier outside an icon attribute or the ionicons import stays quiet.
+  assert.deepStrictEqual(rulesFor("const variant = sparklesSharp;\n"), []);
+});
+
 test("sparkle-icon flags sparkle-derived SF Symbols but not words containing sparkles", () => {
   const src = [
     "import SwiftUI",

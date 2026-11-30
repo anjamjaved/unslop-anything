@@ -1223,15 +1223,22 @@ const rules = [
       // <input name="creation"> names a form field.
       // A value in braces must be the whole expression: {"creation"}, not {"creation" + "Date"}.
       const mdi = /(?<![\w-])mdi-creation(?:-outline)?(?![\w-])|\bmdiCreation(?:Outline)?\b|\b(name|icon)\s*=\s*(?:["']creation(?:-outline)?["']|\{\s*["']creation(?:-outline)?["']\s*\})/;
+      // Ionicons names its variants sparkles, sparkles-outline and sparkles-sharp (#376). The
+      // hyphen suffix is only a name on an icon, so a name or icon attribute needs an icon tag,
+      // as with mdi. A React import from "ionicons/icons" names the camelCase variants.
+      const ionicons = /\b(name|icon)\]?\s*=\s*(?:\{\s*)?(?:["'`]+sparkles(?:-outline|-sharp)?["'`]|sparkles(?:Outline|Sharp)\b)/;
+      const ioniconsImport = /\bimport\s*\{[^}]*\bsparkles(?:Outline|Sharp)\b[^}]*\}\s*from\s*["']ionicons\/icons["']/;
       const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b/;
       const hits = [...matches(re, code)].map((m) => m.index);
-      for (const m of matches(mdi, code)) {
-        if (m[1] === "name") {
-          // The owning tag is the last < that starts a tag name, so `count < 2` in a handler is skipped.
-          const tag = [...code.slice(Math.max(0, m.index - 2000), m.index).matchAll(/<([A-Za-z][\w.:-]*)/g)].pop();
-          if (!/icon/i.test(tag?.[1] ?? "")) continue;
+      for (const pattern of [mdi, ionicons, ioniconsImport]) {
+        for (const m of matches(pattern, code)) {
+          if (pattern === mdi ? m[1] === "name" : pattern === ionicons) {
+            // The owning tag is the last < that starts a tag name, so `count < 2` in a handler is skipped.
+            const tag = [...code.slice(Math.max(0, m.index - 2000), m.index).matchAll(/<([A-Za-z][\w.:-]*)/g)].pop();
+            if (!/icon/i.test(tag?.[1] ?? "")) continue;
+          }
+          hits.push(m.index);
         }
-        hits.push(m.index);
       }
 
       for (const literal of stringLiterals(code, stack)) {
