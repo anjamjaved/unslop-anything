@@ -51,7 +51,7 @@ Status colors are for status. If nothing on screen is failing, late, or done, no
 | Android Views (XML) | A `Theme.Material3` child theme with neutral surfaces and the brand as `colorPrimary`; lists as `RecyclerView` rows with hairline dividers, no `CardView` per row. |
 | Flutter | A `ColorScheme` with neutral surfaces and the brand as `primary`; `ListTile` with `Divider`, `DataTable` for tabular data. |
 | React Native, Expo | The roles in the project's theme; `FlatList` with a hairline `ItemSeparatorComponent` (`StyleSheet.hairlineWidth`). |
-| Ionic, Capacitor | The roles as Ionic theme variables: `--ion-background-color`, `--ion-text-color`, `--ion-color-primary` for the brand, plus the `--ion-color-step-*` background and text steps for the neutral ramp; `ion-list` with `lines="full"` instead of cards, `ion-content` without padding tricks. |
+| Ionic, Capacitor | The roles as Ionic theme variables: `--ion-background-color`, `--ion-text-color`, `--ion-color-primary` for the brand, plus `--ion-background-color-step-*` and `--ion-text-color-step-*` for the neutral ramp; `ion-list` with `lines="full"` instead of cards, `ion-content` without padding tricks. |
 
 ## Do
 

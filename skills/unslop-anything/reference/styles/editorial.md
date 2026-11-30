@@ -46,7 +46,7 @@ Built like a good publication: a serif for headlines, a real type scale, text se
 | Android Views (XML) | A `Theme.Material3` child theme with the paper page color and neutral surfaces; `TextAppearance` styles with a serif `fontFamily` for headlines, body text in the platform sans at a comfortable size. |
 | Flutter | A `TextTheme` with the serif on display and headline styles, `ConstrainedBox` for the measure on wide screens. A bundled serif needs the user's yes. |
 | React Native, Expo | The brand serif if the app bundles one; otherwise `Platform.select({ ios: 'Georgia', android: 'serif' })` for headlines. `maxFontSizeMultiplier` left unset so text scales. |
-| Ionic, Capacitor | The roles as Ionic theme variables: `--ion-background-color`, `--ion-text-color`, `--ion-color-primary` for the brand, plus the `--ion-color-step-*` steps for the neutral ramp; `ion-content` with a max width for the measure, headlines in the serif stack. |
+| Ionic, Capacitor | The roles as Ionic theme variables: `--ion-background-color`, `--ion-text-color`, `--ion-color-primary` for the brand, plus `--ion-background-color-step-*` and `--ion-text-color-step-*` for the neutral ramp; `ion-content` with a max width for the measure, headlines in the serif stack. |
 
 ## Do
 
