@@ -574,6 +574,8 @@ function isOwnTagAttribute(text, from, index) {
     if (quote) {
       if (c === "\\" && depth > 0) i++;
       else if (c === quote) quote = null;
+    } else if (c === "/" && depth > 0 && regexInExpression(text, i)) {
+      i = skipRegex(text, i) - 1;
     } else if (c === '"' || c === "'" || (depth > 0 && c === "`")) quote = c;
     else if (c === "{") depth++;
     else if (c === "}" && depth > 0) depth--;

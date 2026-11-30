@@ -2339,6 +2339,8 @@ test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons",
   assert.deepStrictEqual(rulesFor("<IonIcon icon={sparklesOutline} />\n"), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<IonIcon icon={"sparkles-outline"} />\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<IonIcon title={<span />} icon={sparklesOutline} />\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('<IonIcon onClick={() => /"/.test(value)} icon={sparklesOutline} />\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('<IonIcon onClick={() => { const icon = "sparkles-outline"; }} icon={sparklesOutline} />\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('import { sparklesSharp } from "ionicons/icons";\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('import { sparklesSharp as decoration } from "ionicons/icons";\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('import { sparkles as decoration } from "ionicons/icons";\n'), ["sparkle-icon"]);
@@ -2354,6 +2356,7 @@ test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons",
   assert.deepStrictEqual(rulesFor('<ion-icon name="home"></ion-icon>\nconst icon = sparklesSharp;\n'), []);
   assert.deepStrictEqual(rulesFor('<IonIcon name="home" onClick={() => { const icon = "sparkles-outline"; }} />\n'), []);
   assert.deepStrictEqual(rulesFor('<IonIcon name="home" title="icon=\'sparkles-outline\'" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<IonIcon title={/"/.source} name="home" />\n'), []);
 });
 
 test("sparkle-icon flags sparkle-derived SF Symbols but not words containing sparkles", () => {
