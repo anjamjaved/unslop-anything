@@ -3991,3 +3991,28 @@ test("status-dot stays quiet for larger round elements and non-round shapes", ()
   assert.strictEqual(dots(".dot { width: 1rem; height: 1rem; border-radius: 9999px; }", "a.css"), 0);
   assert.strictEqual(dots('<span className="w-[40px] h-[40px] rounded-full" />', "a.tsx"), 0);
 });
+
+test("status-dot reads effective declarations within one CSS rule", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+
+  // Prefixed properties must not supply a dimension.
+  assert.strictEqual(dots(".avatar { min-width: 8px; min-height: 8px; width: 40px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots('<span className="min-w-[8px] min-h-[8px] w-[40px] h-[40px] rounded-full" />', "a.tsx"), 0);
+
+  // Later declarations win; !important outranks source order.
+  assert.strictEqual(dots(".avatar { width: 8px; width: 40px; height: 8px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px !important; width: 40px; height: 8px !important; height: 40px; border-radius: 50%; }", "a.css"), 1);
+
+  // Nested child rules and separate inline attributes cannot combine declarations.
+  assert.strictEqual(dots(".box { width: 8px; height: 8px; .child { border-radius: 50%; } }", "a.css"), 0);
+  assert.strictEqual(dots('<div style="width:8px;height:8px"><span style="border-radius:50%"></span></div>', "a.html"), 0);
+
+  // Leading-dot decimals and rem radii are measured correctly.
+  assert.strictEqual(dots(".dot { width: .5rem; height: .5rem; border-radius: 50%; }", "a.css"), 1);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 0.25rem; }", "a.css"), 1);
+
+  // Every corner, including slash-separated radii, must be round.
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 4px 4px 0 0; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 20%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 50%; }", "a.css"), 1);
+});
