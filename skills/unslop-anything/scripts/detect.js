@@ -275,8 +275,15 @@ function blankComments(text, stack) {
       continue;
     }
     if (c === "/" && next === "/") {
-      // Skip URLs such as https:// outside quotes.
+      // Skip URLs such as https:// outside quotes. CSS also permits
+      // protocol-relative URLs in url(...); skip the whole unquoted URL so
+      // slashes in its path are not mistaken for a line comment.
       if (text[i - 1] === ":") { i++; continue; }
+      if ((stack === "css" || stack === "web") && /\burl\(\s*$/i.test(text.slice(0, i))) {
+        const end = text.indexOf(")", i + 2);
+        i = end === -1 ? text.length : end + 1;
+        continue;
+      }
       const end = text.indexOf("\n", i);
       const stop = end === -1 ? text.length : end;
       blank(i, stop);

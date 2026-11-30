@@ -4013,3 +4013,14 @@ test("decorative-pulse flags animate-bounce and looping CSS keyframe badges, not
   assert.deepStrictEqual(pulse(".loader, .badge { animation: pulse 1s infinite; }\n", "a.css"), ["decorative-pulse"]);
   assert.deepStrictEqual(pulse(".loader, .skeleton { animation: pulse 1s infinite; }\n", "a.css"), []);
 });
+
+test("blankComments preserves protocol-relative CSS URLs without treating SCSS line comments as URLs", () => {
+  const pulse = (src, file) => scanSource(src, file).filter((f) => f.rule === "decorative-pulse").map((f) => f.rule);
+  const css = ".asset{background:url(//cdn.example/a//b.svg)}.badge{animation:pulse 1s infinite}";
+  assert.deepStrictEqual(pulse(css, "a.css"), ["decorative-pulse"]);
+  assert.deepStrictEqual(pulse(`<style>${css}</style>`, "a.html"), ["decorative-pulse"]);
+
+  const commented = ".badge { // animation: pulse 1s infinite\n  color: red; }\n";
+  assert.deepStrictEqual(pulse(commented, "a.scss"), []);
+  assert.ok(!blankComments(commented, "css").includes("animation: pulse"));
+});
