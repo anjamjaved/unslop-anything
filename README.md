@@ -171,8 +171,10 @@ It reads the nearest `package.json` to tell a phone app from a website, so hover
 Exit code `2` means findings, so it can gate a pull request. `--fail-on critical|noticeable|minor` (default `minor`) raises the bar: findings below the threshold are still printed, but only findings at or above it fail the scan, so start a CI gate at `--fail-on noticeable` to report minor findings without failing on them. No detector rule is currently rated `critical`; `--fail-on critical` still reports findings but does not fail the scan because of them. Silence one line with `// unslop-anything-ignore <rule-id>` (`<!-- unslop-anything-ignore <rule-id> -->` in XML, `/* unslop-anything-ignore <rule-id> */` in CSS), or a whole rule in `.unslop-anything/config.json`:
 
 ```json
-{ "ignoreRules": ["status-dot"], "ignorePaths": ["src/legacy/"] }
+{ "ignoreRules": ["status-dot"], "ignorePaths": ["src/legacy/", "src/legacy/**", "*.generated.tsx"] }
 ```
+
+`ignorePaths` entries are plain path prefixes, or globs when they contain `*` (one path segment) or `**` (any depth) or `?` (one character). A glob matches a path, or a trailing part of it, so `*.generated.tsx` matches in any folder.
 
 `--sarif` writes SARIF 2.1.0 (to stdout, or to the `.sarif` file named after it) so findings show up inline on pull requests through GitHub code scanning: critical is an `error`, noticeable a `warning`, minor a `note`.
 

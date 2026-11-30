@@ -1053,6 +1053,32 @@ test("project config is found above the scan target", () => {
   }
 });
 
+test("ignorePaths supports globs as well as plain prefixes", () => {
+  const os = require("os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-"));
+  const write = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  };
+  const slop = 'const a = "Oops";\n';
+  fs.mkdirSync(path.join(root, ".unslop-anything"));
+  fs.writeFileSync(
+    path.join(root, ".unslop-anything", "config.json"),
+    JSON.stringify({ ignorePaths: ["src/legacy/**", "*.generated.ts", "vendor/"] }),
+  );
+  write("src/legacy/Old.ts", slop);
+  write("src/legacy/deep/Deeper.ts", slop);
+  write("src/Hero.generated.ts", slop);
+  write("vendor/Lib.ts", slop);
+  write("src/Keep.ts", slop);
+  try {
+    const files = scan([root]).findings.map((f) => path.basename(f.file));
+    assert.deepStrictEqual(files, ["Keep.ts"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 function detectWithConfig(config) {
   const fs = require("fs");
   const os = require("os");

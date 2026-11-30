@@ -2238,6 +2238,41 @@ function scanSource(text, file, options = {}) {
   return findings;
 }
 
+// `*` matches within one path segment, `**` across segments, `?` one character.
+function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      i++;
+      if (glob[i + 1] === "/") {
+        i++;
+        re += "(?:.*/)?";
+      } else {
+        re += ".*";
+      }
+    } else if (c === "*") {
+      re += "[^/]*";
+    } else if (c === "?") {
+      re += "[^/]";
+    } else {
+      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+// A glob matches when it covers the path or any trailing run of its segments,
+// so "*.generated.tsx" matches in any folder and "src/legacy/**" matches
+// wherever the scanned folder sits. Entries without wildcards keep the
+// substring match they always had.
+function ignoredPath(rel, pattern) {
+  if (!/[*?]/.test(pattern)) return rel.includes(pattern);
+  const re = globToRegExp(pattern);
+  const segments = rel.split("/");
+  return segments.some((_, i) => re.test(segments.slice(i).join("/")));
+}
+
 function scan(targets, opts = {}) {
   const findings = [];
   const unreadable = [];
@@ -2248,7 +2283,8 @@ function scan(targets, opts = {}) {
     const ignoreRules = [...config.ignoreRules, ...(opts.ignoreRules || [])];
     for (const file of walk(root, opts)) {
       const rel = path.relative(process.cwd(), file) || file;
-      if (config.ignorePaths.some((p) => rel.split(path.sep).join("/").includes(p))) continue;
+      const relPosix = rel.split(path.sep).join("/");
+      if (config.ignorePaths.some((p) => ignoredPath(relPosix, p))) continue;
       let text;
       try {
         text = fs.readFileSync(file, "utf8");
