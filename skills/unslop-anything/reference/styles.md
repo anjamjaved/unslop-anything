@@ -45,7 +45,7 @@ A style sets the system around the brand. It never replaces it.
 ## Platforms
 
 - `material-you` is for Android. `ios-native` is for iOS and iPadOS. Each is that platform's own system, so neither belongs on the other. On a cross-platform app, apply the style to its platform and ask whether the other platform gets its own (`ios-native` for an app styled `material-you`, and the reverse) or keeps what it has. A user who wants one look on both platforms can say so; record it under Accepted, and keep each platform's navigation, back behavior, and system controls anyway.
-- On the web, `material-you` applies tokens and components where the project already uses Material, and the tokens alone otherwise. `ios-native` does not apply to a website; say so and offer `monochrome` or `editorial`. Ionic and Capacitor apps use `mode="ios"` on iOS and `mode="md"` on Android.
+- On the web, `material-you` applies tokens and components where the project already uses Material, and the tokens alone otherwise. `ios-native` does not apply to a website; say so and offer `monochrome` or `editorial`. Ionic and Capacitor apps use `mode="ios"` on iOS and `mode="md"` on Android. Angular Native follows the React Native row, through the project's Angular components, and NativeScript Angular follows the platform's native row (SwiftUI, UIKit on iOS, Jetpack Compose on Android).
 - `monochrome` and `editorial` work on every platform, with each platform's native controls and navigation underneath.
 
 ## What a style cannot do
