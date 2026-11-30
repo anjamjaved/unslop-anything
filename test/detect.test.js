@@ -950,7 +950,7 @@ function detectWithConfig(config) {
     fs.writeFileSync(path.join(root, ".unslop-anything", "config.json"), "{}");
     fs.writeFileSync(path.join(target, "styles.css"), ".card { transition: all 0.3s; }\n");
     const run = spawnSync(process.execPath,
-      [path.join(__dirname, "..", "bin", "install.js"), "detect", "--json", target],
+      [path.join(__dirname, "..", "cli", "install.js"), "detect", "--json", target],
       { cwd: root, encoding: "utf8" });
     assert.ifError(run.error);
     return { ...run, file };
@@ -1111,7 +1111,7 @@ test("the installer replaces a skill folder from before the rename", () => {
   fs.writeFileSync(path.join(dir, "unslopovich", "SKILL.md"), "---\nname: unslopovich\n---\n");
   fs.mkdirSync(path.join(dir, "other"));
   try {
-    execFileSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--dir", dir]);
+    execFileSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--dir", dir]);
     assert.ok(fs.existsSync(path.join(dir, "unslop-anything", "SKILL.md")));
     assert.ok(!fs.existsSync(path.join(dir, "unslopovich")));
     assert.ok(fs.existsSync(path.join(dir, "other")));
@@ -1126,7 +1126,7 @@ test("the installer refuses to install into the folder it installs from", () => 
   const { spawnSync } = require("child_process");
   // A copy of the package, so a failure cannot delete files from this checkout.
   const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-pkg-"));
-  fs.cpSync(path.join(__dirname, "..", "bin"), path.join(pkg, "bin"), { recursive: true });
+  fs.cpSync(path.join(__dirname, "..", "cli"), path.join(pkg, "cli"), { recursive: true });
   fs.cpSync(path.join(__dirname, "..", "skills"), path.join(pkg, "skills"), { recursive: true });
   const before = fs.readdirSync(path.join(pkg, "skills", "unslop-anything")).sort();
   fs.symlinkSync(path.join(pkg, "skills"), path.join(pkg, "link"), "junction");
@@ -1135,7 +1135,7 @@ test("the installer refuses to install into the folder it installs from", () => 
   if (fs.existsSync(path.join(pkg, "SKILLS"))) dirs.push("SKILLS");
   try {
     for (const dir of dirs) {
-      const run = spawnSync(process.execPath, [path.join("bin", "install.js"), "--dir", dir], { cwd: pkg, encoding: "utf8" });
+      const run = spawnSync(process.execPath, [path.join("cli", "install.js"), "--dir", dir], { cwd: pkg, encoding: "utf8" });
       assert.strictEqual(run.status, 1);
       assert.match(run.stderr, /nothing to install/);
       assert.deepStrictEqual(fs.readdirSync(path.join(pkg, "skills", "unslop-anything")).sort(), before);
@@ -1892,7 +1892,7 @@ test("the installer --help flag prints usage and installs nothing", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--help"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--help"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1916,7 +1916,7 @@ test("the installer rejects an unknown agent before it copies anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--agent", "nope"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--agent", "nope"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1939,7 +1939,7 @@ test("the installer rejects a mistyped command before it copies anything", () =>
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "detct", "src/"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "detct", "src/"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1961,7 +1961,7 @@ test("the installer installs --agent codex,cursor once into the shared .agents f
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--agent", "codex,cursor"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--agent", "codex,cursor"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1994,7 +1994,7 @@ test("the installer --project --agent gemini installs into the current folder", 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--project", "--agent", "gemini"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--project", "--agent", "gemini"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -2022,7 +2022,7 @@ test("the installer rejects an unknown flag before it copies anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   try {
     const run = (...flags) =>
-      spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), ...flags], {
+      spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), ...flags], {
         env: { ...process.env, HOME: home, USERPROFILE: home },
         encoding: "utf8",
       });

@@ -9,11 +9,11 @@
   },
   "description": "Your app looks AI-generated. Dr. Unslopovich noticed. An agent skill for Claude Code, Codex, Cursor, and others that finds and fixes AI-looking UI and UX in mobile apps, web apps, and websites.",
   "bin": {
-    "unslop-anything": "bin/install.js"
+    "unslop-anything": "cli/install.js"
   },
   "files": [
     "skills",
-    "bin"
+    "cli"
   ],
   "keywords": [
     "accessibility",
