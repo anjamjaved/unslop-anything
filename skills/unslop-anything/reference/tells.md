@@ -55,7 +55,7 @@ The app says something that is not so.
 - Swipe back or predictive back broken [`back-gesture`]
 - Long lists without pull to refresh where freshness matters, or without virtualization [`unvirtualized-list`]
 - Every element fading and sliding in on mount, or animation that blocks input
-- Motion by habit: transitions on every property [`transition-all`], cards that grow on hover [`hover-scale`], dots and badges that pulse forever [`decorative-pulse`]
+- Motion by habit: transitions on every property [`transition-all`], cards that grow on hover [`hover-scale`], dots and badges that pulse or bounce forever [`decorative-pulse`]
 - Haptics on everything, or none on moments that deserve confirmation
 - Fixed heights or fixed text sizes that clip when the user enlarges text [`fixed-text-size`]
 

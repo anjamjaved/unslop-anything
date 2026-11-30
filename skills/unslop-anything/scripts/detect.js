@@ -653,6 +653,18 @@ function* matches(re, text) {
   }
 }
 
+// The CSS to read, with its offset in code. A stylesheet is all CSS. A web
+// file (html, vue, svelte, astro) only counts inside <style> blocks, so an
+// object literal in a script is not read as a rule.
+function stylesheets(code, stack) {
+  if (stack === "css") return [{ text: code, offset: 0 }];
+  if (stack !== "web") return [];
+  return [...matches(/<style\b[^>]*>([\s\S]*?)<\/style>/i, code)].map((m) => ({
+    text: m[1],
+    offset: m.index + m[0].indexOf(">") + 1,
+  }));
+}
+
 // True when the `brush =` at `index` sits inside a TextStyle(...) or
 // SpanStyle(...) call: walk backwards matching parens until the innermost
 // still-open `(` is found and check the callee name in front of it.
@@ -1629,14 +1641,30 @@ const rules = [
     id: "decorative-pulse",
     family: "motion",
     severity: "minor",
-    stacks: ["js", "web"],
+    stacks: ["js", "web", "css"],
     message: "Pulsing or pinging element that is not a loading skeleton.",
     fix: "Animate only what is live or loading. Remove looping motion from badges, dots, and buttons.",
-    find({ code }) {
+    find({ code, stack }) {
       const hits = [];
-      for (const m of matches(/["'`][^"'`\n]*\banimate-(?:pulse|ping)\b[^"'`\n]*["'`]/, code)) {
+      for (const m of matches(/["'`][^"'`\n]*\banimate-(?:pulse|ping|bounce)\b[^"'`\n]*["'`]/, code)) {
         if (/\banimate-pulse\b/.test(m[0]) && /\bbg-(?:gray|slate|zinc|neutral|stone|muted)\b|skeleton/i.test(m[0])) continue;
         hits.push(m.index);
+      }
+      // Plain CSS (#383): a rule whose animation loops forever on a decorative
+      // keyframe name. Spinners and loaders are left alone. Guards do not matter here.
+      for (const sheet of stylesheets(code, stack)) {
+        for (const m of matches(/[^{};]*\{([^{}]*)\}/, sheet.text)) {
+          const body = m[1];
+          const shorthand = /\banimation\s*:([^;]*)/.exec(body);
+          // animation-name wins over the shorthand, so the name is the keyframe that runs.
+          const name = /\banimation-name\s*:([^;]*)/.exec(body) || shorthand;
+          const looping = /\banimation-iteration-count\s*:\s*infinite\b/.test(body) || (shorthand && /\binfinite\b/.test(shorthand[1]));
+          if (!looping || !name) continue;
+          // Only the selector decides a spinner or loader, so the declarations cannot trigger it.
+          if (/\b(?:spin|loader|skeleton|shimmer)/i.test(m[0].slice(0, m[0].indexOf("{")))) continue;
+          if (!/\b(?:pulse|ping|bounce|glow|breathe)\b/i.test(name[1])) continue;
+          hits.push(sheet.offset + m.index);
+        }
       }
       return hits;
     },

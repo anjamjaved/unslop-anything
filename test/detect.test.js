@@ -579,21 +579,24 @@ test("transition-all flags transitionProperty: \"all\" in JS style objects, not 
 });
 
 test("reduced-motion flags animations with no prefers-reduced-motion fallback (issue #72)", () => {
+  // Only the reduced-motion rule: decorative-pulse (#383) reports bounce whether or not it is guarded.
+  const reducedOnly = (src, file) => scanSource(src, file).filter((f) => f.rule === "reduced-motion");
   // The issue's exact repro: a @keyframes animation with no fallback.
   const repro = ".badge { animation: bounce 1s infinite; }\n@keyframes bounce { 50% { transform: translateY(-4px); } }\n";
-  assert.deepStrictEqual(scanSource(repro, "a.css").map((f) => f.rule), ["reduced-motion"]);
+  // The looping bounce is also decorative-pulse (#383); reduced-motion still reports once.
+  assert.deepStrictEqual(scanSource(repro, "a.css").map((f) => f.rule), ["decorative-pulse", "reduced-motion"]);
   // Reported once per file: the @keyframes block is not a second finding.
-  assert.strictEqual(scanSource(repro, "a.css").length, 1);
+  assert.strictEqual(scanSource(repro, "a.css").filter((f) => f.rule === "reduced-motion").length, 1);
   // A @keyframes block on its own counts too.
   assert.deepStrictEqual(scanSource("@keyframes fade { from { opacity: 0; } }\n", "a.css").map((f) => f.rule), ["reduced-motion"]);
   // A prefers-reduced-motion fallback anywhere in the file silences it.
   const guarded = "@media (prefers-reduced-motion: reduce) { .badge { animation: none; } }\n" + repro;
-  assert.deepStrictEqual(scanSource(guarded, "a.css"), []);
+  assert.deepStrictEqual(scanSource(guarded, "a.css").map((f) => f.rule), ["decorative-pulse"]);
   // Tailwind: an unguarded animate-* class counts.
-  assert.deepStrictEqual(scanSource('<div className="animate-bounce" />', "a.tsx").map((f) => f.rule), ["reduced-motion"]);
+  assert.deepStrictEqual(scanSource('<div className="animate-bounce" />', "a.tsx").map((f) => f.rule), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(scanSource('<div className="animate-ping" />', "a.tsx").map((f) => f.rule), ["decorative-pulse", "reduced-motion"]);
-  // A motion-reduce: variant on the same element silences it.
-  assert.deepStrictEqual(scanSource('<div className="motion-reduce:animate-none animate-bounce" />', "a.tsx"), []);
+  // A motion-reduce: variant on the same element silences reduced-motion; the bounce is still decoration (#383).
+  assert.deepStrictEqual(scanSource('<div className="motion-reduce:animate-none animate-bounce" />', "a.tsx").map((f) => f.rule), ["decorative-pulse"]);
   // animate-spin is a spinner, and skeleton pulses are loading states.
   assert.deepStrictEqual(scanSource('<div className="animate-spin" />', "a.tsx"), []);
   assert.deepStrictEqual(scanSource('<div className="h-4 w-32 animate-pulse rounded bg-zinc-200" />', "a.tsx"), []);
@@ -607,28 +610,28 @@ test("reduced-motion flags animations with no prefers-reduced-motion fallback (i
   assert.deepStrictEqual(scanSource('const Badge = styled.span`animation: ${bounce} 1s infinite;`;\n', "a.tsx").map((f) => f.rule), ["reduced-motion"]);
   // JS reduced-motion guards (framer-motion, Reanimated, React Native) silence it.
   assert.deepStrictEqual(
-    scanSource('import { useReducedMotion } from "framer-motion";\nexport function Hero() { const r = useReducedMotion(); return <div className={r ? "" : "animate-bounce"} />; }\n', "Hero.tsx"),
+    reducedOnly('import { useReducedMotion } from "framer-motion";\nexport function Hero() { const r = useReducedMotion(); return <div className={r ? "" : "animate-bounce"} />; }\n', "Hero.tsx"),
     [],
   );
   assert.deepStrictEqual(
-    scanSource('import { useReducedMotionConfig, ReduceMotion } from "react-native-reanimated";\nexport function Card() { const r = useReducedMotionConfig(); return <div className="animate-bounce" />; }\n', "Card.tsx"),
+    reducedOnly('import { useReducedMotionConfig, ReduceMotion } from "react-native-reanimated";\nexport function Card() { const r = useReducedMotionConfig(); return <div className="animate-bounce" />; }\n', "Card.tsx"),
     [],
   );
   assert.deepStrictEqual(
-    scanSource('const mode = ReduceMotion.System;\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
+    reducedOnly('const mode = ReduceMotion.System;\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
     [],
   );
   assert.deepStrictEqual(
-    scanSource('AccessibilityInfo.isReduceMotionEnabled().then(setReduce);\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
+    reducedOnly('AccessibilityInfo.isReduceMotionEnabled().then(setReduce);\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
     [],
   );
   assert.deepStrictEqual(
-    scanSource('AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
+    reducedOnly('AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);\nexport const X = () => <div className="animate-bounce" />;\n', "Card.tsx"),
     [],
   );
   // Comments or strings mentioning useReducedMotion do not count as a fallback.
   assert.deepStrictEqual(
-    scanSource('// useReducedMotion()\nconst label = "useReducedMotion()";\nexport const X = () => <div className="animate-bounce" />;\n', "Hero.tsx").map((f) => f.rule),
+    reducedOnly('// useReducedMotion()\nconst label = "useReducedMotion()";\nexport const X = () => <div className="animate-bounce" />;\n', "Hero.tsx").map((f) => f.rule),
     ["reduced-motion"],
   );
 });
@@ -3967,4 +3970,30 @@ test("drawer-nav catches Android XML's DrawerLayout, androidx and support librar
   assert.deepStrictEqual(drawerLines(quiet), []);
 
   assert.deepStrictEqual(drawerLines("<FrameLayout>\n  <!-- <androidx.drawerlayout.widget.DrawerLayout /> -->\n</FrameLayout>\n"), []);
+});
+
+test("decorative-pulse flags animate-bounce and looping CSS keyframe badges, not spinners (issue #383)", () => {
+  const pulse = (src, file) => scanSource(src, file).filter((f) => f.rule === "decorative-pulse").map((f) => f.rule);
+  // Tailwind bounce is reported like ping, guarded or not.
+  assert.deepStrictEqual(pulse('<span className="animate-bounce rounded-full bg-indigo-500">New</span>', "a.tsx"), ["decorative-pulse"]);
+  assert.deepStrictEqual(pulse('<span className="motion-safe:animate-bounce rounded-full bg-indigo-500">New</span>', "a.tsx"), ["decorative-pulse"]);
+  // A looping CSS animation on a decorative keyframe is reported in css, guarded or not.
+  const badge = ".badge { animation: pulse 2s infinite; }\n@keyframes pulse { 50% { opacity: .5; } }\n";
+  assert.deepStrictEqual(pulse(badge, "a.css"), ["decorative-pulse"]);
+  assert.deepStrictEqual(pulse(`@media (prefers-reduced-motion: reduce) { .badge { animation: none; } }\n${badge}`, "a.css"), ["decorative-pulse"]);
+  assert.deepStrictEqual(pulse(".arrow { animation: bounce 1s ease-in-out infinite; }\n", "a.scss"), ["decorative-pulse"]);
+  // Loaders and spinners stay quiet, and a finite animation is not looping.
+  assert.deepStrictEqual(pulse(".spinner { animation: spin 1s linear infinite; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".loader { animation: pulse 1s infinite; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 2s 1; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse('<span className="animate-spin rounded-full" />', "a.tsx"), []);
+  // In html, only a <style> block is CSS: an object literal in a script is not a rule.
+  assert.deepStrictEqual(pulse("<script>const dot = { animation: 'pulse 1s infinite' };</script>\n", "a.html"), []);
+  assert.deepStrictEqual(pulse("<style>.badge { animation: pulse 2s infinite; }</style>\n", "a.html"), ["decorative-pulse"]);
+  // The keyword is the keyframe that runs: animation-name beats a selector like .pulse-dot.
+  assert.deepStrictEqual(pulse(".pulse-dot { animation-name: fade; animation-iteration-count: infinite; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".dot { animation-name: pulse; animation-iteration-count: infinite; }\n", "a.css"), ["decorative-pulse"]);
+  // Keywords match whole words: pingback and glowing are not ping or glow.
+  assert.deepStrictEqual(pulse(".x { animation: pingback 1s infinite; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".x { animation: glowing 1s infinite; }\n", "a.css"), []);
 });
