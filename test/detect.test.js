@@ -3968,3 +3968,26 @@ test("drawer-nav catches Android XML's DrawerLayout, androidx and support librar
 
   assert.deepStrictEqual(drawerLines("<FrameLayout>\n  <!-- <androidx.drawerlayout.widget.DrawerLayout /> -->\n</FrameLayout>\n"), []);
 });
+
+test("status-dot catches plain CSS dots in stylesheets and style blocks", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  const css = ".dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }";
+  for (const file of ["a.css", "a.scss", "a.less"]) assert.ok(dots(css, file) === 1, `missed ${file}`);
+  const vue = '<template><span class="x" /></template>\n<style scoped>.dot { width: 6px; height: 6px; border-radius: 50%; }</style>';
+  assert.ok(dots(vue, "C.vue") === 1, "missed Vue style block");
+  assert.ok(dots(".dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; }", "a.css") === 1, "missed rem dot");
+});
+
+test("status-dot catches Tailwind arbitrary pixel sizes", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  assert.ok(dots('<span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />', "a.tsx") === 1);
+  assert.ok(dots('<span className="size-[8px] rounded-full" />', "a.tsx") === 1);
+});
+
+test("status-dot stays quiet for larger round elements and non-round shapes", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  assert.strictEqual(dots(".avatar { width: 40px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".box { width: 8px; height: 8px; border-radius: 2px; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 1rem; height: 1rem; border-radius: 9999px; }", "a.css"), 0);
+  assert.strictEqual(dots('<span className="w-[40px] h-[40px] rounded-full" />', "a.tsx"), 0);
+});

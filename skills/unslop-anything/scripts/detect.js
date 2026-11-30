@@ -1198,6 +1198,33 @@ const rules = [
           const both = new RegExp(`\\bw-${dim}`).test(m[0]) && new RegExp(`\\bh-${dim}`).test(m[0]);
           if (/\brounded-full\b/.test(m[0]) && (both || new RegExp(`\\bsize-${dim}`).test(m[0]))) hits.push(m.index);
         }
+        // Arbitrary Tailwind sizes: w-[6px] h-[6px] and size-[8px] with rounded-full.
+        for (const m of matches(/["'`][^"'`\n]*\b(?:[wh]|size)-\[\d+(?:\.\d+)?px\][^"'`\n]*["'`]/, code)) {
+          if (!/\brounded-full\b/.test(m[0])) continue;
+          const w = /\bw-\[(\d+(?:\.\d+)?)px\]/.exec(m[0]);
+          const h = /\bh-\[(\d+(?:\.\d+)?)px\]/.exec(m[0]);
+          const s = /\bsize-\[(\d+(?:\.\d+)?)px\]/.exec(m[0]);
+          const width = w ? +w[1] : s ? +s[1] : NaN;
+          const height = h ? +h[1] : s ? +s[1] : NaN;
+          if (small(width) && width === height) hits.push(m.index);
+        }
+      }
+      if (stack === "css" || stack === "web") {
+        // Plain CSS declarations in a stylesheet or in a <style> block.
+        const px = (v, unit) => (String(unit).toLowerCase() === "rem" ? v * 16 : v);
+        for (const m of matches(/\bwidth:\s*(\d+(?:\.\d+)?)(px|rem)\b/i, code)) {
+          const w = px(+m[1], m[2]);
+          if (!small(w)) continue;
+          const open = Math.max(code.lastIndexOf("{", m.index), code.lastIndexOf("}", m.index));
+          const close = code.indexOf("}", m.index);
+          const rule = code.slice(open + 1, close === -1 ? code.length : close);
+          const h = /\bheight:\s*(\d+(?:\.\d+)?)(px|rem)\b/i.exec(rule);
+          if (!h || px(+h[1], h[2]) !== w) continue;
+          const r = /\bborder-radius:\s*(\d+(?:\.\d+)?)(%|px)?/i.exec(rule);
+          if (!r) continue;
+          const round = r[2] === "%" ? +r[1] >= 50 : px(+r[1], r[2] || "px") >= w / 2;
+          if (round) hits.push(m.index);
+        }
       }
       if (stack === "swift") {
         for (const m of matches(/\bCircle\(\)/, code)) {
