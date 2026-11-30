@@ -745,13 +745,11 @@ test("slop-gradient reads oklch() and oklab() stops", () => {
 });
 
 test("slop-gradient flags SwiftUI MeshGradient (issue #375)", () => {
-    const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
-    // Issue example: purple/indigo/pink mesh is flagged, like LinearGradient.
-    assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.indigo, .purple, .pink, .blue]))\n", "a.swift"), [1]);
-    assert.deepStrictEqual(lines("Rectangle().fill(LinearGradient(colors: [.purple, .pink], startPoint: .top, endPoint: .bottom))\n", "a.swift"), [1]);
-    // Neutral and non-slop meshes stay quiet.
-    assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.black, .white, .gray]))\n", "a.swift"), []);
-    assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.blue, .cyan, .teal]))\n", "a.swift"), []);
+  const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.indigo, .purple, .pink, .blue]))\n", "a.swift"), [1]);
+  assert.deepStrictEqual(lines("Rectangle().fill(LinearGradient(colors: [.purple, .pink], startPoint: .top, endPoint: .bottom))\n", "a.swift"), [1]);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.black, .white, .gray]))\n", "a.swift"), []);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.blue, .cyan, .teal]))\n", "a.swift"), []);
 });
 
 test("slop-gradient reads CSS named colors in the slop band (issue #163)", () => {
