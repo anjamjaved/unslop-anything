@@ -1053,7 +1053,7 @@ test("project config is found above the scan target", () => {
   }
 });
 
-test("ignorePaths supports globs as well as plain prefixes", () => {
+test("ignorePaths supports globs and preserves plain substring matches", () => {
   const os = require("os");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-"));
   const write = (rel, text) => {
@@ -1061,19 +1061,32 @@ test("ignorePaths supports globs as well as plain prefixes", () => {
     fs.writeFileSync(path.join(root, rel), text);
   };
   const slop = 'const a = "Oops";\n';
+  const ignorePaths = [
+    "src/legacy/**",
+    "src/legacy**/Old.ts",
+    "*.generated.ts",
+    "vendor/",
+    `src${path.sep}nativeLegacy${path.sep}`,
+  ];
+  if (path.sep === "/") ignorePaths.push("src/literal\\backslash.ts");
   fs.mkdirSync(path.join(root, ".unslop-anything"));
   fs.writeFileSync(
     path.join(root, ".unslop-anything", "config.json"),
-    JSON.stringify({ ignorePaths: ["src/legacy/**", "*.generated.ts", "vendor/"] }),
+    JSON.stringify({ ignorePaths }),
   );
   write("src/legacy/Old.ts", slop);
   write("src/legacy/deep/Deeper.ts", slop);
+  write("src/legacy/sub/Old.ts", slop);
+  write("src/legacyOld.ts", slop);
   write("src/Hero.generated.ts", slop);
   write("vendor/Lib.ts", slop);
+  write("src/my-vendor/Lib.ts", slop);
+  write("src/nativeLegacy/Old.ts", slop);
+  if (path.sep === "/") write("src/literal\\backslash.ts", slop);
   write("src/Keep.ts", slop);
   try {
-    const files = scan([root]).findings.map((f) => path.basename(f.file));
-    assert.deepStrictEqual(files, ["Keep.ts"]);
+    const files = scan([root]).findings.map((f) => path.basename(f.file)).sort();
+    assert.deepStrictEqual(files, ["Keep.ts", "legacyOld.ts"]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

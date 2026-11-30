@@ -2244,10 +2244,11 @@ function globToRegExp(glob) {
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
     if (c === "*" && glob[i + 1] === "*") {
+      const startsSegment = i === 0 || glob[i - 1] === "/";
       i++;
       if (glob[i + 1] === "/") {
         i++;
-        re += "(?:.*/)?";
+        re += startsSegment ? "(?:.*/)?" : ".*/";
       } else {
         re += ".*";
       }
@@ -2267,8 +2268,9 @@ function globToRegExp(glob) {
 // wherever the scanned folder sits. Entries without wildcards keep the
 // substring match they always had.
 function ignoredPath(rel, pattern) {
-  if (!/[*?]/.test(pattern)) return rel.includes(pattern);
-  const re = globToRegExp(pattern);
+  const normalizedPattern = path.sep === "/" ? pattern : pattern.split(path.sep).join("/");
+  if (!/[*?]/.test(normalizedPattern)) return rel.includes(normalizedPattern);
+  const re = globToRegExp(normalizedPattern);
   const segments = rel.split("/");
   return segments.some((_, i) => re.test(segments.slice(i).join("/")));
 }

@@ -174,7 +174,7 @@ Exit code `2` means findings, so it can gate a pull request. `--fail-on critical
 { "ignoreRules": ["status-dot"], "ignorePaths": ["src/legacy/", "src/legacy/**", "*.generated.tsx"] }
 ```
 
-`ignorePaths` entries are plain path prefixes, or globs when they contain `*` (one path segment) or `**` (any depth) or `?` (one character). A glob matches a path, or a trailing part of it, so `*.generated.tsx` matches in any folder.
+`ignorePaths` entries are plain substring matches, or globs when they contain `*` (one path segment) or `**` (any depth) or `?` (one character). A glob matches a path, or a trailing part of it, so `*.generated.tsx` matches in any folder.
 
 `--sarif` writes SARIF 2.1.0 (to stdout, or to the `.sarif` file named after it) so findings show up inline on pull requests through GitHub code scanning: critical is an `error`, noticeable a `warning`, minor a `note`.
 
