@@ -1216,22 +1216,27 @@ const rules = [
         // Resolve overrides by source order and !important before measuring, so
         // min-/max- prefixes and nested rules cannot supply a dimension or radius.
         const num = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
-        const unitRx = new RegExp(`(${num})\\s*(px|rem|%)?`, "i");
-        const px = (v, unit) => (String(unit).toLowerCase() === "rem" ? v * 16 : v);
+        const valueRx = new RegExp(`^(${num})(px|rem|%)$`, "i");
+        const parse = (v) => {
+          const m = valueRx.exec(v.trim());
+          return m ? { n: +m[1], unit: m[2].toLowerCase() } : null;
+        };
+        const px = (v, unit) => (unit === "rem" ? v * 16 : v);
         const effective = (text, prop) => {
           const re = new RegExp(`(?:^|[;{])\\s*(?<![-\\w])${prop}\\s*:\\s*([^;}]+)`, "gi");
           let best = null;
           for (const m of matches(re, text)) {
-            const d = { raw: m[1].trim(), important: /!important\b/i.test(m[1]) };
+            const important = /!\s*important\b/i.test(m[1]);
+            const d = { raw: m[1].replace(/!\s*important\b/i, "").trim(), important };
             if (!best || (d.important && !best.important) || d.important === best.important) best = d;
           }
           return best;
         };
         const measure = (d) => {
           if (!d) return NaN;
-          const m = unitRx.exec(d.raw);
-          if (!m || m[2] === "%") return NaN;
-          return px(+m[1], m[2] || "px");
+          const p = parse(d.raw);
+          if (!p || p.unit === "%") return NaN;
+          return px(p.n, p.unit);
         };
         const scope = (index) => {
           const open = code.lastIndexOf("{", index);
@@ -1240,10 +1245,9 @@ const rules = [
             if (a === -1) return null;
             const q = code[a + 6];
             if (q !== '"' && q !== "'") return null;
-            const from = code.indexOf(q, a + 7);
-            if (from === -1) return null;
-            const to = code.indexOf(q, from + 1);
-            return { text: code.slice(from + 1, to === -1 ? code.length : to), key: "s" + a };
+            const to = code.indexOf(q, a + 7);
+            if (to === -1 || to < index) return null;
+            return { text: code.slice(a + 7, to), key: "s" + a };
           }
           let depth = 0, close = -1;
           for (let i = open; i < code.length; i++) {
@@ -1265,14 +1269,14 @@ const rules = [
               : g.length === 3 ? [g[0], g[1], g[2], g[1]]
               : g.length === 4 ? g : null;
             return corners && corners.every((c) => {
-              const m = unitRx.exec(c);
-              if (!m) return false;
-              return m[2] === "%" ? +m[1] >= 50 : px(+m[1], m[2] || "px") >= w / 2;
+              const p = parse(c);
+              if (!p) return false;
+              return p.unit === "%" ? p.n >= 50 : px(p.n, p.unit) >= w / 2;
             });
           });
         };
         const seen = new Set();
-        const widthRx = new RegExp(`(?:^|[;{])\\s*(?<![-\\w])width\\s*:\\s*[^;}]+`, "gi");
+        const widthRx = new RegExp(`(?:^|[;{"'])\\s*(?<![-\\w])width\\s*:\\s*[^;}]+`, "gi");
         for (const m of matches(widthRx, code)) {
           const r = scope(m.index);
           if (!r || seen.has(r.key)) continue;

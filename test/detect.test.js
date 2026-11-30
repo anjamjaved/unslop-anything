@@ -4015,4 +4015,10 @@ test("status-dot reads effective declarations within one CSS rule", () => {
   assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 4px 4px 0 0; }", "a.css"), 0);
   assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 20%; }", "a.css"), 0);
   assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 50%; }", "a.css"), 1);
+
+  assert.strictEqual(dots(".avatar { width: 8em; height: 8em; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% !important; }", "a.css"), 1);
+  assert.strictEqual(dots('<span style="width:8px;height:8px;border-radius:50%"></span>', "a.html"), 1);
+  assert.strictEqual(dots("<span style='color:red; width:6px; height:6px; border-radius:50%'></span>", "a.html"), 1);
+  assert.strictEqual(dots(`<div style="color:red; width:8px;"></div>\n<span style='color:red; width:8px; height:8px;'></span>\n<span style='color:red; border-radius:50%;'></span>`, "a.html"), 0);
 });
