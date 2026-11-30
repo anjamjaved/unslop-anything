@@ -2335,11 +2335,13 @@ test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons",
   assert.deepStrictEqual(rulesFor("<ion-icon [icon]=\"'sparkles-outline'\"></ion-icon>\n"), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<ion-icon [icon]="sparklesOutline"></ion-icon>\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<ion-icon [name]="sparklesSharp"></ion-icon>\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('<ion-icon name="\'sparkles-outline\'"></ion-icon>\n'), []);
   assert.deepStrictEqual(rulesFor("<IonIcon icon={sparklesOutline} />\n"), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<IonIcon icon={"sparkles-outline"} />\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('<IonIcon title={<span />} icon={sparklesOutline} />\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('import { sparklesSharp } from "ionicons/icons";\n'), ["sparkle-icon"]);
   assert.deepStrictEqual(rulesFor('import { sparklesSharp as decoration } from "ionicons/icons";\n'), ["sparkle-icon"]);
+  assert.deepStrictEqual(rulesFor('import { sparkles as decoration } from "ionicons/icons";\n'), ["sparkle-icon"]);
   // A form field or a CSS class that only shares the prefix stays quiet.
   assert.deepStrictEqual(rulesFor('<input name="sparkles-outline" />\n'), []);
   assert.deepStrictEqual(rulesFor('<div class="sparkles-outline-card"></div>\n'), []);
@@ -2350,6 +2352,8 @@ test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons",
   // A bare camelCase identifier outside an icon attribute or the ionicons import stays quiet.
   assert.deepStrictEqual(rulesFor("const variant = sparklesSharp;\n"), []);
   assert.deepStrictEqual(rulesFor('<ion-icon name="home"></ion-icon>\nconst icon = sparklesSharp;\n'), []);
+  assert.deepStrictEqual(rulesFor('<IonIcon name="home" onClick={() => { const icon = "sparkles-outline"; }} />\n'), []);
+  assert.deepStrictEqual(rulesFor('<IonIcon name="home" title="icon=\'sparkles-outline\'" />\n'), []);
 });
 
 test("sparkle-icon flags sparkle-derived SF Symbols but not words containing sparkles", () => {
