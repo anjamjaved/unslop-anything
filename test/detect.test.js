@@ -3996,4 +3996,16 @@ test("decorative-pulse flags animate-bounce and looping CSS keyframe badges, not
   // Keywords match whole words: pingback and glowing are not ping or glow.
   assert.deepStrictEqual(pulse(".x { animation: pingback 1s infinite; }\n", "a.css"), []);
   assert.deepStrictEqual(pulse(".x { animation: glowing 1s infinite; }\n", "a.css"), []);
+  // Only complete CSS properties count; custom properties are not animations.
+  assert.deepStrictEqual(pulse(".badge { --animation: pulse 1s infinite; }\n", "a.css"), []);
+  // Resolve shorthand and longhand overrides in declaration order and by importance.
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 1s infinite; animation-iteration-count: 1; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".badge { animation-name: fade; animation: bounce 1s infinite; }\n", "a.css"), ["decorative-pulse"]);
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 1s infinite; animation-iteration-count: 1 !important; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 1s infinite !important; animation-iteration-count: 1; }\n", "a.css"), ["decorative-pulse"]);
+  // Each comma-separated shorthand item owns its own keyframe name and count.
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 1s 1, fade 1s infinite; }\n", "a.css"), []);
+  assert.deepStrictEqual(pulse(".badge { animation: pulse 1s infinite, fade 1s 1; }\n", "a.css"), ["decorative-pulse"]);
+  // Loader keyframe names are excluded even when applied to a non-loader selector.
+  assert.deepStrictEqual(pulse(".busy { animation: loader-pulse 1s infinite; }\n", "a.css"), []);
 });
