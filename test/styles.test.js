@@ -80,3 +80,29 @@ test("the skill's Markdown and the gallery have no em dashes", () => {
     assert.ok(!read(file).includes("—"), `${path.relative(root, file)} has an em dash`);
   }
 });
+
+test("a style that fits any platform covers every stack", () => {
+  const stacksTable = read(path.join(skill, "reference", "stacks.md"));
+  const stacks = [...stacksTable.matchAll(/^\| ([^|]+?) \|/gm)]
+    .map((m) => m[1].trim())
+    .filter((s) => s !== "Stack" && s !== "---");
+  const index = read(path.join(skill, "reference", "styles.md"));
+  assert.ok(index.includes("Angular Native follows the React Native row"), "styles.md must say how Angular Native is covered");
+  assert.ok(index.includes("NativeScript Angular follows the platform"), "styles.md must say how NativeScript Angular is covered");
+  const checked = [];
+  for (const name of styles) {
+    const text = read(path.join(stylesDir, `${name}.md`));
+    const fits = text.split("## Fits")[1].split("## ")[0];
+    if (!/any platform/i.test(fits)) continue;
+    checked.push(name);
+    const section = text.split("## Components")[1].split("## ")[0];
+    const rows = [...section.matchAll(/^\| ([^|]+?) \|/gm)].map((m) => m[1].trim()).filter((s) => s !== "Stack");
+    for (const stack of stacks) {
+      if (stack === "Angular Native" || stack === "NativeScript Angular") continue;
+      const covered = rows.some((row) => stack.split(",").every((part) => row.includes(part.trim())));
+      assert.ok(covered, `${name} has no Components row for ${stack}`);
+    }
+    assert.ok(rows.some((row) => row.includes("Android Views")), `${name} has no Components row for Android Views`);
+  }
+  assert.ok(checked.includes("monochrome") && checked.includes("editorial"), `checked only ${checked.join(", ")}`);
+});

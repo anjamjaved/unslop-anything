@@ -1090,7 +1090,7 @@ const rules = [
     find({ code, stack, file }) {
       if (/icon|logo|brand/i.test(path.basename(file))) return [];
       const hits = [];
-      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|AngularGradient|ConicGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|<gradient\b)/, code)) {
+      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|AngularGradient|ConicGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|<gradient\b)/, code)) {
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/^\s*(?:import|export\s+\{|from)\b/.test(code.slice(lineStart, m.index))) continue;
         // Only the gradient's own stops count, not whatever follows it.
@@ -1197,6 +1197,94 @@ const rules = [
           const dim = "(?:1|1\\.5|2|2\\.5|3)\\b";
           const both = new RegExp(`\\bw-${dim}`).test(m[0]) && new RegExp(`\\bh-${dim}`).test(m[0]);
           if (/\brounded-full\b/.test(m[0]) && (both || new RegExp(`\\bsize-${dim}`).test(m[0]))) hits.push(m.index);
+        }
+        // Arbitrary Tailwind sizes: w-[6px] h-[6px] and size-[8px] with rounded-full.
+        // The lookbehind keeps min-w-[8px] and max-h-[8px] from supplying a dimension.
+        const tailwindSize = (name) => new RegExp(`(?<![-\\w])${name}-\\[(\\d+(?:\\.\\d+)?)px\\]`);
+        for (const m of matches(/["'`][^"'`\n]*\b(?:[wh]|size)-\[\d+(?:\.\d+)?px\][^"'`\n]*["'`]/, code)) {
+          if (!/\brounded-full\b/.test(m[0])) continue;
+          const w = tailwindSize("w").exec(m[0]);
+          const h = tailwindSize("h").exec(m[0]);
+          const s = tailwindSize("size").exec(m[0]);
+          const width = w ? +w[1] : s ? +s[1] : NaN;
+          const height = h ? +h[1] : s ? +s[1] : NaN;
+          if (small(width) && width === height) hits.push(m.index);
+        }
+      }
+      if (stack === "css" || stack === "web") {
+        // Plain CSS declarations in one rule or one inline style attribute.
+        // Resolve overrides by source order and !important before measuring, so
+        // min-/max- prefixes and nested rules cannot supply a dimension or radius.
+        const num = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
+        const valueRx = new RegExp(`^(${num})(px|rem|%)$`, "i");
+        const parse = (v) => {
+          const m = valueRx.exec(v.trim());
+          return m ? { n: +m[1], unit: m[2].toLowerCase() } : null;
+        };
+        const px = (v, unit) => (unit === "rem" ? v * 16 : v);
+        const effective = (text, prop) => {
+          const re = new RegExp(`(?:^|[;{])\\s*(?<![-\\w])${prop}\\s*:\\s*([^;}]+)`, "gi");
+          let best = null;
+          for (const m of matches(re, text)) {
+            const important = /!\s*important\b/i.test(m[1]);
+            const d = { raw: m[1].replace(/!\s*important\b/i, "").trim(), important };
+            if (!best || (d.important && !best.important) || d.important === best.important) best = d;
+          }
+          return best;
+        };
+        const measure = (d) => {
+          if (!d) return NaN;
+          const p = parse(d.raw);
+          if (!p || p.unit === "%") return NaN;
+          return px(p.n, p.unit);
+        };
+        const scope = (index) => {
+          const open = code.lastIndexOf("{", index);
+          if (open === -1 || code.lastIndexOf("}", index) > open) {
+            const a = code.lastIndexOf("style=", index);
+            if (a === -1) return null;
+            const q = code[a + 6];
+            if (q !== '"' && q !== "'") return null;
+            const to = code.indexOf(q, a + 7);
+            if (to === -1 || to < index) return null;
+            return { text: code.slice(a + 7, to), key: "s" + a };
+          }
+          let depth = 0, close = -1;
+          for (let i = open; i < code.length; i++) {
+            if (code[i] === "{") depth++;
+            else if (code[i] === "}") { depth--; if (depth === 0) { close = i; break; } }
+          }
+          let text = code.slice(open + 1, close === -1 ? code.length : close);
+          const nested = text.indexOf("{");
+          if (nested !== -1) text = text.slice(0, nested);
+          return { text, key: "b" + open };
+        };
+        const round = (d, w) => {
+          if (!d) return false;
+          const groups = d.raw.split("/").map((g) => g.trim().split(/\s+/).filter(Boolean));
+          if (!groups.length || groups.some((g) => !g.length)) return false;
+          return groups.every((g) => {
+            const corners = g.length === 1 ? [g[0], g[0], g[0], g[0]]
+              : g.length === 2 ? [g[0], g[1], g[0], g[1]]
+              : g.length === 3 ? [g[0], g[1], g[2], g[1]]
+              : g.length === 4 ? g : null;
+            return corners && corners.every((c) => {
+              const p = parse(c);
+              if (!p) return false;
+              return p.unit === "%" ? p.n >= 50 : px(p.n, p.unit) >= w / 2;
+            });
+          });
+        };
+        const seen = new Set();
+        const widthRx = new RegExp(`(?:^|[;{"'])\\s*(?<![-\\w])width\\s*:\\s*[^;}]+`, "gi");
+        for (const m of matches(widthRx, code)) {
+          const r = scope(m.index);
+          if (!r || seen.has(r.key)) continue;
+          seen.add(r.key);
+          const w = measure(effective(r.text, "width"));
+          if (!small(w)) continue;
+          if (measure(effective(r.text, "height")) !== w) continue;
+          if (round(effective(r.text, "border-radius"), w)) hits.push(m.index);
         }
       }
       if (stack === "swift") {
@@ -2234,11 +2322,70 @@ function listRulesJson() {
   })), null, 2);
 }
 
-const USAGE = `Usage: unslop-anything detect [paths...] [--json] [--platform mobile|web|universal] [--fail-on critical|noticeable|minor] [--ignore rule,rule] [--include-tests] [--list-rules]
+// SARIF 2.1.0 for GitHub code scanning (github/codeql-action/upload-sarif): one rule per detector
+// rule and one result per finding. Plain JSON, so it needs no SDK. A relative path stays a relative
+// URI (GitHub resolves it against the repository root), each segment percent-encoded so a space or
+// a "#" in a folder name stays part of the path; an absolute path becomes a file: URL.
+const SARIF_LEVEL = { critical: "error", noticeable: "warning", minor: "note" };
+
+function sarifUri(file) {
+  if (path.isAbsolute(file)) return require("url").pathToFileURL(file).href;
+  return file.split(path.sep).map(encodeURIComponent).join("/");
+}
+
+function toSarif(result) {
+  const index = new Map(rules.map((r, i) => [r.id, i]));
+  const notifications = result.unreadable.map((file) => ({
+    level: "error",
+    message: { text: "Could not read this file. The scan is incomplete." },
+    locations: [{ physicalLocation: { artifactLocation: { uri: sarifUri(file) } } }],
+  }));
+  if (result.filesScanned === 0 && !result.unreadable.length) {
+    notifications.push({ level: "error", message: { text: result.message } });
+  }
+  const invocation = { executionSuccessful: !notifications.length };
+  if (notifications.length) invocation.toolExecutionNotifications = notifications;
+  return JSON.stringify({
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [{
+      tool: {
+        driver: {
+          name: "unslop-anything",
+          informationUri: "https://github.com/erkamyaman/unslop-anything",
+          rules: rules.map((r) => ({
+            id: r.id,
+            shortDescription: { text: r.message },
+            fullDescription: { text: `${r.message} ${r.fix}` },
+            help: { text: r.fix },
+            defaultConfiguration: { level: SARIF_LEVEL[r.severity] },
+            properties: { family: r.family, severity: r.severity },
+          })),
+        },
+      },
+      invocations: [invocation],
+      results: result.findings.map((f) => ({
+        ruleId: f.rule,
+        ruleIndex: index.get(f.rule),
+        level: SARIF_LEVEL[f.severity],
+        message: { text: f.message },
+        locations: [{
+          physicalLocation: {
+            artifactLocation: { uri: sarifUri(f.file) },
+            region: { startLine: f.line, snippet: { text: f.snippet } },
+          },
+        }],
+      })),
+    }],
+  }, null, 2);
+}
+
+const USAGE = `Usage: unslop-anything detect [paths...] [--json | --sarif [file.sarif]] [--platform mobile|web|universal] [--fail-on critical|noticeable|minor] [--ignore rule,rule] [--include-tests] [--list-rules]
 
 Scans mobile and web source for generated-looking UI, website-in-a-phone patterns,
 and accessibility and motion defaults. The platform comes from the nearest
 package.json; --platform overrides it.
+--sarif prints SARIF 2.1.0 for GitHub code scanning, or writes it to the .sarif or .json file named after it.
 Exit code: 0 clean, 2 findings at or above --fail-on (default minor), 1 error.
 Silence one line with a comment: unslop-anything-ignore <rule-id>
 Project config: .unslop-anything/config.json  { "ignoreRules": [], "ignorePaths": [] }`;
@@ -2254,6 +2401,12 @@ function main(argv) {
     return 0;
   }
   const json = args.includes("--json");
+  const sarif = args.includes("--sarif");
+  let sarifFile = null;
+  if (json && sarif) {
+    console.error("Choose one of --json and --sarif.");
+    return 1;
+  }
   const includeTests = args.includes("--include-tests");
   let platform = null;
   let failOn = "minor";
@@ -2291,6 +2444,10 @@ function main(argv) {
       }
       i++;
       ignoreRules.push(...value.split(","));
+    } else if (a === "--sarif") {
+      // The value is a file only when it looks like one, so `--sarif src/` still scans src/.
+      const value = args[i + 1];
+      if (value && !value.startsWith("--") && /\.(sarif|json)$/i.test(value)) sarifFile = args[++i];
     } else if (!a.startsWith("--")) targets.push(a);
     else if (!["--json", "--include-tests"].includes(a)) {
       console.error(`Unknown option ${a}\n\n${USAGE}`);
@@ -2309,11 +2466,21 @@ function main(argv) {
     console.error(err.message);
     return 1;
   }
-  if (result.filesScanned === 0 && !json && !result.unreadable.length) {
+  if (result.filesScanned === 0 && !json && !sarif && !result.unreadable.length) {
     console.error(result.message);
     return 1;
   }
-  console.log(json ? JSON.stringify(result, null, 2) : formatText(result));
+  if (sarif) {
+    const text = toSarif(result);
+    if (sarifFile) {
+      try {
+        fs.writeFileSync(sarifFile, text + "\n");
+      } catch (err) {
+        console.error(`Could not write ${sarifFile}: ${err.message}`);
+        return 1;
+      }
+    } else console.log(text);
+  } else console.log(json ? JSON.stringify(result, null, 2) : formatText(result));
   if (result.unreadable.length) {
     console.error(`Could not read ${result.unreadable.length} file(s): ${result.unreadable.join(", ")}. The scan is incomplete.`);
     return 1;

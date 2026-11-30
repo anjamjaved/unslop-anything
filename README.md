@@ -158,6 +158,7 @@ Thirty-three rules that read SwiftUI, UIKit, Compose, Android XML, React Native,
 ```bash
 npx unslop-anything detect src/
 npx unslop-anything detect --json ios/ android/   # for agents and CI
+npx unslop-anything detect --sarif out.sarif src/ # for GitHub code scanning
 npx unslop-anything detect --list-rules           # every rule and its fix
 ```
 
@@ -172,6 +173,24 @@ Exit code `2` means findings, so it can gate a pull request. `--fail-on critical
 ```json
 { "ignoreRules": ["status-dot"], "ignorePaths": ["src/legacy/"] }
 ```
+
+`--sarif` writes SARIF 2.1.0 (to stdout, or to the `.sarif` file named after it) so findings show up inline on pull requests through GitHub code scanning: critical is an `error`, noticeable a `warning`, minor a `note`.
+
+```yaml
+permissions:
+  contents: read           # checkout needs it
+  actions: read            # upload-sarif needs it in a private repository
+  security-events: write   # upload-sarif needs it
+steps:
+  - uses: actions/checkout@v4
+  - run: npx unslop-anything detect --sarif unslop.sarif .
+  - uses: github/codeql-action/upload-sarif@v4
+    if: always()   # upload even when findings fail the step above (exit code 2)
+    with:
+      sarif_file: unslop.sarif
+```
+
+Run it from the repository root: the paths in the SARIF are relative to the folder it runs in, and GitHub reads them against the root. A private repository needs code scanning turned on.
 
 It reads code, not screens. Most of what users complain about, a moved button, a popup in the way, a slow list, only shows up in the running app, which is why the skill looks at that first.
 
@@ -257,6 +276,8 @@ Want to hear when a new version is out? Star the repo, then **Watch â†’ Custom â
 </p>
 
 <p align="center"><sub>Your safety comes first: sponsors get a logo and a link here, nothing more. No paid recommendations and no setup guides for third-party AI API resellers, so nothing here steers your code, keys or data somewhere you didn't choose.</sub></p>
+
+<p align="center"><sub><b>There is no unslop-anything coin or token.</b> Anyone offering or selling one is not affiliated with this project or with me, so don't trust anything shady or dodgy that uses these names.</sub></p>
 
 <p align="center">
   <a href="https://coderabbit.link/er-kam">
