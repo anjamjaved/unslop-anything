@@ -2544,24 +2544,42 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
     assert.deepStrictEqual(scanSource(src, "a.tsx").map((f) => f.rule), ["sparkle-icon"]);
   }
 
-  // Non-ASCII letters (Turkish, French, accented loanwords, and NFD combining marks)
-  // around a prose apostrophe must neither swallow later string literals nor keep
-  // trailing comments on the same line from being blanked.
-  const unicodeLiterals = [
-    "export const Screen = () => (",
-    "  <>",
-    "    <p>café's menu · İzmir'in · d'été · cafe\u0301's</p>",
-    '    <Image systemName="wand.and.stars" />',
-    "  </>",
-    ");",
-  ].join("\n");
-  assert.deepStrictEqual(
-    scanSource(unicodeLiterals, "Screen.tsx").map((f) => [f.line, f.rule]),
-    [[4, "sparkle-icon"]],
-  );
+  // Non-ASCII letters (NFC accented text, French elisions, NFD combining marks,
+  // and Turkish letters) around a single prose apostrophe must neither swallow
+  // later string literals nor keep trailing comments on the same line from being blanked.
+  for (const prose of ["café's menu", "d'été", "cafe\u0301's", "Çağrı'nın"]) {
+    const unicodeLiteral = [
+      "export const Screen = () => (",
+      "  <>",
+      `    <p>${prose}</p>`,
+      '    <Image systemName="wand.and.stars" />',
+      "  </>",
+      ");",
+    ].join("\n");
+    assert.deepStrictEqual(
+      scanSource(unicodeLiteral, "Screen.tsx").map((f) => [f.line, f.rule]),
+      [[4, "sparkle-icon"]],
+      prose,
+    );
+  }
 
   const unicodeComment = "const view = <p>d'été</p>; // <Sparkles />\n";
   assert.deepStrictEqual(scanSource(unicodeComment, "Hero.tsx"), []);
+
+  // Dart raw strings such as r'é' start with `r` before `'`, which must still
+  // open a string literal rather than being skipped as a prose apostrophe.
+  const dartRaw = "final label = r'é';\nfinal icon = \"wand.and.stars\"; // Sparkles\n";
+  assert.deepStrictEqual(
+    scanSource(dartRaw, "screen.dart").map((f) => [f.line, f.rule]),
+    [[2, "sparkle-icon"]],
+  );
+  const dartRawComment = "final label = r'é'; // Sparkles\n";
+  assert.deepStrictEqual(scanSource(dartRawComment, "screen.dart"), []);
+  const dartRawBackslash = "final sep = r'\\';\nfinal icon = \"wand.and.stars\"; // Sparkles\n";
+  assert.deepStrictEqual(
+    scanSource(dartRawBackslash, "screen.dart").map((f) => [f.line, f.rule]),
+    [[2, "sparkle-icon"]],
+  );
 });
 
 test("sparkle-icon scans nested Swift interpolation and raw strings", () => {

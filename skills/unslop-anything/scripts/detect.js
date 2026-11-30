@@ -261,6 +261,17 @@ function isProseApostrophe(text, i) {
   );
 }
 
+// Dart raw strings use r'...' or r"..." with no identifier character before `r`;
+// backslashes inside them are literal text and the opening quote is a delimiter.
+function isDartRawString(text, i, stack) {
+  return (
+    stack === "dart" &&
+    (text[i] === "'" || text[i] === '"') &&
+    text[i - 1] === "r" &&
+    !/[\p{L}\p{M}\p{N}_$]$/u.test(text.slice(Math.max(0, i - 3), i - 1))
+  );
+}
+
 // Replace comments with spaces, keeping offsets and newlines, so rules never
 // match commented-out code. Strings are kept.
 function blankComments(text, stack) {
@@ -276,12 +287,16 @@ function blankComments(text, stack) {
   }
   let i = 0;
   let quote = null;
+  let rawQuote = false;
   while (i < text.length) {
     const c = text[i];
     const next = text[i + 1];
     if (quote) {
-      if (c === "\\") { i += 2; continue; }
-      if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+      if (!rawQuote && c === "\\") { i += 2; continue; }
+      if (c === quote || (c === "\n" && quote !== "`")) {
+        quote = null;
+        rawQuote = false;
+      }
       i++;
       continue;
     }
@@ -318,9 +333,11 @@ function blankComments(text, stack) {
       }
     }
     if (c === '"' || c === "`" || (c === "'" && stack !== "swift")) {
+      const dartRaw = isDartRawString(text, i, stack);
       // An apostrophe between letters is prose (JSX text such as Don't or café's), not a string.
-      if (isProseApostrophe(text, i)) { i++; continue; }
+      if (!dartRaw && isProseApostrophe(text, i)) { i++; continue; }
       quote = c;
+      rawQuote = dartRaw;
     }
     i++;
   }
@@ -329,12 +346,14 @@ function blankComments(text, stack) {
 
 // Collect string literal contents with their starting offsets. This is used by
 // rules that care about a whole literal rather than text inside it. It keeps
-// JSX prose apostrophes, Swift interpolation and Swift raw strings from being
+// JSX prose apostrophes, Swift interpolation and Swift/Dart raw strings from being
 // mistaken for ordinary quote delimiters.
 function stringLiterals(code, stack) {
   const literals = [];
+  const dartRaw = (i) => isDartRawString(code, i, stack);
   const quoteStart = (i) =>
-    !isProseApostrophe(code, i) && (code[i] === '"' || code[i] === "'" || code[i] === "`");
+    (dartRaw(i) || !isProseApostrophe(code, i)) &&
+    (code[i] === '"' || code[i] === "'" || code[i] === "`");
 
   const rawHashes = (i) => {
     if (stack !== "swift" || code[i] !== '"') return 0;
@@ -371,6 +390,7 @@ function stringLiterals(code, stack) {
   function readLiteral(start) {
     const quote = code[start];
     const hashes = rawHashes(start);
+    const isDartRaw = dartRaw(start);
     const from = start + 1;
     let j = from;
     while (j < code.length) {
@@ -385,7 +405,7 @@ function stringLiterals(code, stack) {
         j++;
         continue;
       }
-      if (c === "\\") {
+      if (!isDartRaw && c === "\\") {
         if (quote === '"' && code[j + 1] === "(") {
           j = scanInterpolation(j);
         } else {
