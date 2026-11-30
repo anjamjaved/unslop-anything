@@ -250,6 +250,17 @@ function isSaturated(hex) {
 // and Flutter accent swatches (Colors.purpleAccent, ...).
 const SLOP_COLOR_NAME = /(?:\.|Colors\.|Color\.|\b)(?:system)?(purple|deepPurple|indigo|violet|pink|magenta|fuchsia|rebeccapurple|mediumpurple|blueviolet|darkviolet|darkorchid|mediumorchid|hotpink|deeppink|mediumvioletred)(?:Accent)?\b/i;
 
+// True when the apostrophe at `i` sits inside prose (JSX/HTML text such as
+// Don't, café's, d'été, İzmir'in, including NFD combining marks and surrogate
+// pairs) rather than opening or closing a single-quoted string literal.
+function isProseApostrophe(text, i) {
+  return (
+    text[i] === "'" &&
+    /[\p{L}\p{M}]$/u.test(text.slice(Math.max(0, i - 2), i)) &&
+    /^\p{L}/u.test(text.slice(i + 1, i + 3))
+  );
+}
+
 // Replace comments with spaces, keeping offsets and newlines, so rules never
 // match commented-out code. Strings are kept.
 function blankComments(text, stack) {
@@ -307,8 +318,8 @@ function blankComments(text, stack) {
       }
     }
     if (c === '"' || c === "`" || (c === "'" && stack !== "swift")) {
-      // An apostrophe between letters is prose (JSX text such as Don't), not a string.
-      if (c === "'" && /[A-Za-z]/.test(text[i - 1] || "") && /[A-Za-z]/.test(next || "")) { i++; continue; }
+      // An apostrophe between letters is prose (JSX text such as Don't or café's), not a string.
+      if (isProseApostrophe(text, i)) { i++; continue; }
       quote = c;
     }
     i++;
@@ -322,10 +333,8 @@ function blankComments(text, stack) {
 // mistaken for ordinary quote delimiters.
 function stringLiterals(code, stack) {
   const literals = [];
-  const proseApostrophe = (i) =>
-    code[i] === "'" && /[A-Za-z]/.test(code[i - 1] || "") && /[A-Za-z]/.test(code[i + 1] || "");
   const quoteStart = (i) =>
-    !proseApostrophe(i) && (code[i] === '"' || code[i] === "'" || code[i] === "`");
+    !isProseApostrophe(code, i) && (code[i] === '"' || code[i] === "'" || code[i] === "`");
 
   const rawHashes = (i) => {
     if (stack !== "swift" || code[i] !== '"') return 0;

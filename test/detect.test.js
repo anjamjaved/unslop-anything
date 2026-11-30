@@ -2543,6 +2543,25 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
   for (const src of [doubleQuote, singleQuote]) {
     assert.deepStrictEqual(scanSource(src, "a.tsx").map((f) => f.rule), ["sparkle-icon"]);
   }
+
+  // Non-ASCII letters (Turkish, French, accented loanwords, and NFD combining marks)
+  // around a prose apostrophe must neither swallow later string literals nor keep
+  // trailing comments on the same line from being blanked.
+  const unicodeLiterals = [
+    "export const Screen = () => (",
+    "  <>",
+    "    <p>café's menu · İzmir'in · d'été · cafe\u0301's</p>",
+    '    <Image systemName="wand.and.stars" />',
+    "  </>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(unicodeLiterals, "Screen.tsx").map((f) => [f.line, f.rule]),
+    [[4, "sparkle-icon"]],
+  );
+
+  const unicodeComment = "const view = <p>d'été</p>; // <Sparkles />\n";
+  assert.deepStrictEqual(scanSource(unicodeComment, "Hero.tsx"), []);
 });
 
 test("sparkle-icon scans nested Swift interpolation and raw strings", () => {
