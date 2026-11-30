@@ -755,7 +755,8 @@ function animationShorthand(value) {
 }
 
 function hasDecorativeLoop(selector, body) {
-  if (/\b(?:spin|loader|skeleton|shimmer)/i.test(selector)) return false;
+  const isLoadingSelector = (part) => /\b(?:spin|loader|skeleton|shimmer)/i.test(part);
+  if (splitCssValue(selector, ",").every(isLoadingSelector)) return false;
 
   const effective = {
     name: null,
@@ -778,8 +779,8 @@ function hasDecorativeLoop(selector, body) {
 
     const property = match[1].toLowerCase();
     let value = match[2].trim();
-    const important = /!important\s*$/i.test(value);
-    value = value.replace(/!important\s*$/i, "").trim();
+    const important = /!\s*important\s*$/i.test(value);
+    value = value.replace(/!\s*important\s*$/i, "").trim();
 
     if (property === "animation") {
       const items = animationShorthand(value);
