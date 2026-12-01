@@ -1453,7 +1453,14 @@ const rules = [
       // three or more stock feature icons, not one icon. Sparkles is left
       // to sparkle-icon. A name counts only as a whole name, with Lucide's
       // `...Icon` and `Lucide...` aliases, so ShieldOff or Stars stay quiet.
-      if (/(?<![\w-])(?:strokeWidth|stroke-width|absoluteStrokeWidth)(?![\w-])/.test(code)) return [];
+      // A stroke set on the file's own hand-drawn <svg> or <path> says
+      // nothing about the Lucide icons, so those tags are blanked first.
+      let strokes = code;
+      for (const m of matches(/<(?:svg|path|circle|rect|line|polyline|polygon|ellipse|g|use)(?=[\s/>])/, code)) {
+        const end = tagEnd(code, m.index + 1);
+        if (end !== -1) strokes = strokes.slice(0, m.index) + " ".repeat(end - m.index) + strokes.slice(end);
+      }
+      if (/(?<![\w-])(?:strokeWidth|stroke-width|absoluteStrokeWidth)(?![\w-])/.test(strokes)) return [];
       const feature = /^(?:Lucide)?(Zap|Rocket|Shield|ShieldCheck|Star|Heart|TrendingUp|Users|Globe|Lock|Target|Award|Layers|Cpu|BarChart3|ChartBar|CheckCircle|CircleCheck)(?:Icon)?$/;
       const re = /\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:lucide-(?:react|react-native|vue-next|svelte|angular|preact|solid)|@lucide\/(?:vue|svelte|astro))["']/;
       const names = new Set();

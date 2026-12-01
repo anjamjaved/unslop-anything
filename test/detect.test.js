@@ -4161,6 +4161,20 @@ test("default-lucide flags three stock feature icons once, on the import line", 
   const absolute = 'import { Zap, Rocket, Shield } from "lucide-react";\n\n' + icons(" absoluteStrokeWidth") + "\n";
   assert.deepStrictEqual(rulesFor(absolute), []);
 
+  // A stroke on the file's own hand-drawn SVG does not touch the Lucide icons.
+  const custom = [
+    'import { Zap, Rocket, Shield } from "lucide-react";',
+    "",
+    icons(),
+    "export const Logo = () => (",
+    '  <svg viewBox="0 0 24 24" strokeWidth={1.5} onClick={() => go(a > b)}>',
+    '    <path d="M4 12h16" stroke-width="3" />',
+    "  </svg>",
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(rulesFor(custom).map((f) => f.line), [1]);
+
   // Interface chrome is what an icon set is for.
   assert.deepStrictEqual(rulesFor('import { ChevronDown, X, Menu, Search } from "lucide-react";\n'), []);
 
