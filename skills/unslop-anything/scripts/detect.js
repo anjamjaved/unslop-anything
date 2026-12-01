@@ -1417,9 +1417,11 @@ const rules = [
       for (const m of matches(lucideImport, code)) {
         let offset = m[0].indexOf("{") + 1;
         for (const specifier of m[1].split(",")) {
-          if (/^\s*Stars(?:\s+as\s+[\w$]+)?\s*$/.test(specifier)) {
+          const star = /^\s*Stars(?:\s+as\s+([\w$]+))?\s*$/.exec(specifier);
+          if (star) {
             hits.push(m.index + offset + specifier.search(/\S/));
-            lucideStars = true;
+            // Only an unaliased import binds the local name Stars.
+            if (!star[1]) lucideStars = true;
           }
           offset += specifier.length + 1;
         }

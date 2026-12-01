@@ -2503,6 +2503,8 @@ test("sparkle-icon flags Lucide Stars and Wand2 and Material auto_fix_high (issu
   assert.deepStrictEqual(lines("const stars = 5;\n<p>4 stars</p>\n"), []);
   assert.deepStrictEqual(lines('import { Stars } from "./Rating";\n<Stars rating={4} />\n'), []);
   assert.deepStrictEqual(lines("<Stars rating={4} />\n"), []);
+  // An aliased Lucide import does not make a local Stars component a sparkle.
+  assert.deepStrictEqual(lines('import { Stars as Shine } from "lucide-react";\nimport { Stars } from "./Rating";\n<Stars rating={4} />\n'), [1]);
 });
 
 test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons", () => {
