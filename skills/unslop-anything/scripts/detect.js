@@ -1150,14 +1150,14 @@ function isTextBrush(code, index) {
 }
 
 // Match messages inside log calls or error constructors still open at `index`.
-// Issue #473: a returned or rejected Error can carry an internal message too.
+// Issue #473: a returned or rejected Error can carry an internal message too. Issue #457: Kotlin throw has no "new"; Timber is Android's logger.
 // A closed call leaves any following UI copy visible to the rule.
 function insideLogCall(code, index) {
   const lineStart = code.lastIndexOf("\n", index) + 1;
   let start = lineStart;
   for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
   start = Math.max(start, Math.min(lineStart, index - 4000));
-  const calls = /(?:\b(?:console|logger|log|Log)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+new\s+\w+|\bnew\s+[\w$]*Error)\s*$/;
+  const calls = /(?:\b(?:console|logger|log|Log|Timber)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+(?:new\s+)?\w+|\bnew\s+[\w$]*Error)\s*$/;
   const open = [];
   let quote = null;
   for (let i = start; i < index; i++) {
@@ -2220,7 +2220,7 @@ const rules = [
       for (const m of matches(re, code)) {
         if ((m[1] || m[2]) === "✨") continue; // reported by sparkle-icon
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
-        if (/\b(?:console|logger|log)\.\w+\(|new Response\(|throw new/.test(code.slice(lineStart, m.index))) continue;
+        if (/\b(?:console|logger|log|Timber)\.\w+\(|new Response\(|throw\s+(?:new\s+)?\w+/.test(code.slice(lineStart, m.index))) continue;
         hits.push(m.index);
       }
       return hits;
