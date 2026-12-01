@@ -345,9 +345,9 @@ test("a repeated --sarif is an error even without a file", () => {
 
 test("an unknown single-dash option is an error, not a path", () => {
   withTree({ "a.html": DIV + "\n" }, (root) => {
-    const run = detect(["-v", root], root);
+    const run = detect(["-x", root], root);
     assert.strictEqual(run.status, 1);
-    assert.match(run.stderr, /Unknown option -v/);
+    assert.match(run.stderr, /Unknown option -x/);
   });
 });
 

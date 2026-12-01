@@ -2447,7 +2447,7 @@ test("--version prints the package version from the installer and from the detec
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
     const env = { ...process.env, HOME: home, USERPROFILE: home };
-    for (const argv of [["--version"], ["-v"], ["detect", "--version"]]) {
+    for (const argv of [["--version"], ["-v"], ["detect", "--version"], ["detect", "-v"]]) {
       const run = spawnSync(process.execPath, [cli, ...argv], { env, cwd, encoding: "utf8" });
       assert.strictEqual(run.status, 0, argv.join(" "));
       assert.strictEqual(run.stdout, version + "\n", argv.join(" "));
@@ -2458,6 +2458,23 @@ test("--version prints the package version from the installer and from the detec
     assert.deepStrictEqual(fs.readdirSync(cwd), []);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("-v as an option value is not the version flag", () => {
+  const os = require("os");
+  const { spawnSync } = require("child_process");
+  const cli = path.join(__dirname, "..", "cli", "install.js");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
+  try {
+    const run = spawnSync(process.execPath, [cli, "detect", "--fail-on", "-v", cwd], {
+      env: { ...process.env, HOME: cwd, USERPROFILE: cwd },
+      encoding: "utf8",
+    });
+    assert.strictEqual(run.status, 1);
+    assert.match(run.stderr, /Unknown severity: -v\./);
+  } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
   }
 });

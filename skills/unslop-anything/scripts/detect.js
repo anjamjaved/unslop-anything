@@ -3734,7 +3734,7 @@ function toSarif(result) {
   }, null, 2);
 }
 
-const USAGE = `Usage: unslop-anything detect [paths...] [--json | --sarif [file.sarif]] [--platform mobile|web|universal] [--fail-on critical|noticeable|minor] [--ignore rule,rule] [--include-tests] [--list-rules] [--version]
+const USAGE = `Usage: unslop-anything detect [paths...] [--json | --sarif [file.sarif]] [--platform mobile|web|universal] [--fail-on critical|noticeable|minor] [--ignore rule,rule] [--include-tests] [--list-rules] [--version|-v]
 
 Scans mobile and web source for generated-looking UI, website-in-a-phone patterns,
 and accessibility and motion defaults. The platform comes from the nearest
@@ -3744,13 +3744,18 @@ Exit code: 0 clean, 2 findings at or above --fail-on (default minor), 1 error.
 Silence one line with a comment: unslop-anything-ignore <rule-id>
 Project config: .unslop-anything/config.json  { "ignoreRules": [], "ignorePaths": [] }`;
 
+const VALUE_OPTIONS = new Set(["--platform", "--fail-on", "--ignore"]);
+// `-v` is also a legal value for the options above, so only a standalone one asks for the version.
+const wantsVersion = (args) =>
+  args.some((arg, i) => (arg === "--version" || arg === "-v") && !VALUE_OPTIONS.has(args[i - 1]));
+
 function main(argv) {
   const args = argv.slice();
   if (args.includes("--help") || args.includes("-h")) {
     console.log(USAGE);
     return 0;
   }
-  if (args.includes("--version")) {
+  if (wantsVersion(args)) {
     console.log(PACKAGE_VERSION);
     return 0;
   }
