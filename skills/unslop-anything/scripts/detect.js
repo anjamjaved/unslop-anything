@@ -292,10 +292,7 @@ function blankComments(text, stack) {
   const blank = (from, to) => {
     for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
   };
-  if(stack === "xml") {
-    return blankPairs(text, "<!--", "-->");
-  }
-
+  if (stack === "xml") return blankPairs(text, "<!--", "-->");
   let htmlCommentOpen = stack === "web";
   const web = htmlCommentOpen;
   const frontmatter = web ? /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text) : null;
@@ -410,34 +407,23 @@ const TEMPLATE_COMMENTS = [
 function blankTemplateComments(text, file) {
   const name = path.basename(file).toLowerCase();
   const entry = TEMPLATE_COMMENTS.find(([suffixes]) => suffixes.some((suffix) => name.endsWith(suffix)));
-  if(!entry) {
-    return text;
-  }
-
+  if (!entry) return text;
   let out = text;
-  for(const [open, close] of entry[1]) {
-    out = blankPairs(out, open, close);
-  }
-
+  for (const [open, close] of entry[1]) out = blankPairs(out, open, close);
   return out;
 }
 
 // Blanks every open...close pair, keeping offsets and newlines.
 function blankPairs(text, open, close) {
-  let out = text;
-  let idx = out.indexOf(open);
-  while(idx !== -1) {
-    const end = out.indexOf(close, idx + open.length);
-    if(end === -1) {
-      return out;
-    }
-
+  const out = text.split("");
+  for (let i = text.indexOf(open); i !== -1; ) {
+    const end = text.indexOf(close, i + open.length);
+    if (end === -1) break;
     const stop = end + close.length;
-    out = out.slice(0, idx) + out.slice(idx, stop).replace(/[^\n]/g, " ") + out.slice(stop);
-    idx = out.indexOf(open, stop);
+    for (let j = i; j < stop; j++) if (out[j] !== "\n") out[j] = " ";
+    i = text.indexOf(open, stop);
   }
-
-  return out;
+  return out.join("");
 }
 
 const TRIPLE_QUOTE_STACKS = new Set(["swift", "kotlin", "dart"]);

@@ -1469,7 +1469,7 @@ test("template comments are blanked like HTML comments (issue #472)", () => {
     ["page.ejs", "<%# <p>Oops! Something went wrong</p> %>"],
     ["page.html.erb", "<%# <p>Oops! Something went wrong</p> %>"],
   ];
-  for(const [file, comment] of cases) {
+  for (const [file, comment] of cases) {
     const quiet = scanSource(`${comment}\n<p>Saved.</p>\n`, file).filter((f) => f.rule === "oops-error");
     assert.deepStrictEqual(quiet, [], file);
     const loud = scanSource(`${comment}\n<p>Oops! Something went wrong</p>\n`, file).filter((f) => f.rule === "oops-error");
