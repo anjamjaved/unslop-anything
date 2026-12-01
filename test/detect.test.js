@@ -4301,4 +4301,20 @@ test("entrance-everywhere reads data-aos as a whole attribute name", () => {
   assert.deepStrictEqual(entrances(custom, "index.html"), []);
   const real = Array(3).fill('<section class="x" data-aos="fade-up">a</section>').join("\n");
   assert.deepStrictEqual(entrances(real, "index.html"), [1]);
+  // Unquoted HTML values count; a value that only starts with fade- does not.
+  const unquoted = Array(3).fill("<section data-aos=fade-up>a</section>").join("\n");
+  assert.deepStrictEqual(entrances(unquoted, "index.html"), [1]);
+  const selfClosing = Array(3).fill("<div data-aos=slide-left />").join("\n");
+  assert.deepStrictEqual(entrances(selfClosing, "index.html"), [1]);
+  const partial = Array(3).fill("<section data-aos=fade-up.x>a</section>").join("\n");
+  assert.deepStrictEqual(entrances(partial, "index.html"), []);
+  // The same text inside another attribute's value, or in page text, is not an attribute.
+  const titled = Array(3).fill(`<section title='data-aos="fade-up"'>a</section>`).join("\n");
+  assert.deepStrictEqual(entrances(titled, "index.html"), []);
+  const titledJsx = Array(3).fill(`<section title="data-aos=fade-up now">a</section>`).join("\n");
+  assert.deepStrictEqual(entrances(titledJsx, "a.tsx"), []);
+  const prose = Array(3).fill(`<p>Add data-aos="fade-up" to a section</p>`).join("\n");
+  assert.deepStrictEqual(entrances(prose, "index.html"), []);
+  const braced = Array(3).fill(`<section data-aos={"fade-up"}>a</section>`).join("\n");
+  assert.deepStrictEqual(entrances(braced, "a.tsx"), [1]);
 });

@@ -1868,8 +1868,14 @@ const rules = [
         }
         if (props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y))) add(m.index);
       }
-      // AOS: data-aos="fade-*" or data-aos="slide-*".
-      for (const m of matches(/(?<![\w-])data-aos\s*=\s*\{?\s*["'`](?:fade|slide)-[\w-]*["'`]/, code)) add(m.index);
+      // AOS: data-aos="fade-*" or data-aos="slide-*", quoted, in braces, or
+      // unquoted as HTML allows (data-aos=fade-up). Only a real attribute of
+      // its tag counts, not the same text inside another value like title.
+      const aos = /(?<![\w-])data-aos\s*=\s*(?:\{\s*(["'`])(?:fade|slide)-[\w-]*\1|(["'`])(?:fade|slide)-[\w-]*\2|(?:fade|slide)-[\w-]*(?=[\s/>]))/;
+      for (const m of matches(aos, code)) {
+        const start = element(m.index);
+        if (start !== m.index && isOwnTagAttribute(code, start + 1, m.index)) add(m.index);
+      }
       // tailwindcss-animate / tw-animate-css: animate-in with fade-in and
       // slide-in-from-* in one class string. Only unprefixed classes count,
       // so data-[state=open]:animate-in on dialog and menu parts stays quiet.
