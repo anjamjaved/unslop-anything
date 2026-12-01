@@ -4178,6 +4178,8 @@ test("default-lucide flags three stock feature icons once, on the import line", 
   assert.deepStrictEqual(rulesFor(label).map((f) => f.line), [1]);
   const tspan = custom.replace("</svg>", '  <text><tspan stroke-width="2">L</tspan></text>\n  </svg>');
   assert.deepStrictEqual(rulesFor(tspan).map((f) => f.line), [1]);
+  const image = custom.replace("</svg>", '  <image href="logo.png" strokeWidth={2} />\n  </svg>');
+  assert.deepStrictEqual(rulesFor(image).map((f) => f.line), [1]);
   // ...but icons nested in an expression on a plain SVG tag keep their stroke.
   const nested = [
     'import { Zap, Rocket, Shield } from "lucide-react";',
@@ -4188,6 +4190,14 @@ test("default-lucide flags three stock feature icons once, on the import line", 
     "",
   ].join("\n");
   assert.deepStrictEqual(rulesFor(nested), []);
+  // An apostrophe in nested JSX text is not a quote, so the stroke after it is kept.
+  const apostrophe = nested.replace(
+    /<g children=\{.*\} \/>/,
+    "<g children={ok ? <Zap strokeWidth={1.5} /> : <span>Don't stop</span>} />",
+  );
+  assert.notStrictEqual(apostrophe, nested);
+  assert.deepStrictEqual(rulesFor(apostrophe), []);
+  assert.deepStrictEqual(rulesFor(apostrophe.replace(/strokeWidth=\{1\.5\} /, "")).map((f) => f.line), [1]);
 
   // Interface chrome is what an icon set is for.
   assert.deepStrictEqual(rulesFor('import { ChevronDown, X, Menu, Search } from "lucide-react";\n'), []);

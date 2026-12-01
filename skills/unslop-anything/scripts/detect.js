@@ -582,6 +582,83 @@ function walkTag(text, from, own, onExpression) {
   return -1;
 }
 
+// Like tagEnd, but JSX inside an attribute expression is read as JSX, so an
+// apostrophe in its text (<p>Don't stop</p>) is not taken for a quote. -1 when
+// nothing closes the tag.
+function jsxTagEnd(text, from, onExpression) {
+  let quote = null;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "{") {
+      const close = jsxExpressionEnd(text, i + 1);
+      if (close === -1) return -1;
+      onExpression?.(i + 1, close);
+      i = close;
+    } else if (c === ">") return i;
+  }
+  return -1;
+}
+
+// Index of the "}" closing a JSX expression that starts at `from`, or -1.
+function jsxExpressionEnd(text, from) {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const skipped = skipExpressionLiteral(text, i, text.length);
+    if (skipped !== i) {
+      i = skipped - 1;
+      continue;
+    }
+    const c = text[i];
+    if (c === "/" && regexInExpression(text, i)) i = skipRegex(text, i) - 1;
+    else if (c === "{") depth++;
+    else if (c === "}") {
+      if (depth === 0) return i;
+      depth--;
+    } else if (c === "<" && /[A-Za-z>]/.test(text[i + 1] ?? "") && jsxCanStart(text, i)) {
+      const end = jsxElementEnd(text, i);
+      if (end === -1) return -1;
+      i = end - 1;
+    }
+  }
+  return -1;
+}
+
+// A "<" starts JSX after an operator, an opening bracket, an arrow or
+// return; after a value it is a comparison (a <b).
+function jsxCanStart(text, i) {
+  let j = i - 1;
+  while (j >= 0 && /\s/.test(text[j])) j--;
+  if (j < 0 || "(,=:?&|{[!".includes(text[j])) return true;
+  if (text[j] === ">" && text[j - 1] === "=") return true;
+  return /\breturn$/.test(text.slice(Math.max(0, j - 6), j + 1));
+}
+
+// Index just past the JSX element starting at `at`, children included, or -1.
+function jsxElementEnd(text, at) {
+  const name = /^<([A-Za-z][\w:.-]*)?/.exec(text.slice(at, at + 200))[0];
+  const open = jsxTagEnd(text, at + name.length);
+  if (open === -1) return -1;
+  if (text[open - 1] === "/") return open + 1;
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      i = jsxExpressionEnd(text, i + 1);
+      if (i === -1) return -1;
+    } else if (c === "<" && text[i + 1] === "/") {
+      const close = text.indexOf(">", i);
+      return close === -1 ? -1 : close + 1;
+    } else if (c === "<" && /[A-Za-z>]/.test(text[i + 1] ?? "")) {
+      const end = jsxElementEnd(text, i);
+      if (end === -1) return -1;
+      i = end - 1;
+    }
+  }
+  return -1;
+}
+
 function exactIoniconSparkleValue(value, isAngularBinding = false) {
   const variants = /^(?:sparkles(?:-outline|-sharp)?|sparkles(?:Outline|Sharp))$/;
   let candidate = value.trim();
@@ -1458,12 +1535,17 @@ const rules = [
       // An attribute expression holding JSX (children={<Zap ... />}) is
       // kept, since the icons inside it carry their own stroke.
       let strokes = code;
-      const plainSvg = /<(?:svg|g|path|circle|rect|line|polyline|polygon|ellipse|use|text|tspan|textPath|symbol|marker|defs|clipPath|mask|pattern)(?=[\s/>])/;
+      const plainSvg = /<(?:svg|g|path|circle|rect|line|polyline|polygon|ellipse|use|image|text|tspan|textPath|symbol|marker|defs|clipPath|mask|pattern)(?=[\s/>])/;
       for (const m of matches(plainSvg, code)) {
-        const kept = [];
-        const end = tagEnd(code, m.index + 1, (open, close) => {
+        let kept = [];
+        const keep = (open, close) => {
           if (/<[A-Za-z]/.test(code.slice(open, close))) kept.push([open, close]);
-        });
+        };
+        let end = jsxTagEnd(code, m.index + 1, keep);
+        if (end === -1) {
+          kept = [];
+          end = tagEnd(code, m.index + 1, keep);
+        }
         if (end === -1) continue;
         let blank = " ".repeat(end - m.index);
         for (const [open, close] of kept) {
