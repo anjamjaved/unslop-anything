@@ -1594,7 +1594,7 @@ test("img-no-alt flags shadcn/Radix AvatarImage and Avatar.Image without alt, an
 
 test("img-no-alt ignores react-native-paper Avatar.Image with source instead of src (issue #479)", () => {
   const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
-assert.deepStrictEqual(rulesFor('<Avatar.Image size={24} source={require("../a.png")} />\n'), []);
+  assert.deepStrictEqual(rulesFor('<Avatar.Image size={24} source={require("../a.png")} />\n'), []);
   assert.deepStrictEqual(rulesFor('<Avatar.Image size={24} source={require("../a.png")} accessibilityLabel="Profile" />\n'), []);
   // The Radix Avatar.Image still fires without alt.
   assert.deepStrictEqual(rulesFor('<Avatar.Image src="/a.png" />\n'), ["img-no-alt"]);
