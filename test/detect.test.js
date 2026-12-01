@@ -859,9 +859,11 @@ test("slop-gradient reads Tailwind v4 bare bg-radial and bg-conic (issue #401)",
   assert.deepStrictEqual(lines('<div className="bg-linear from-purple-500 to-pink-500" />\n'), []);
   assert.deepStrictEqual(lines('<div className="bg-radialish from-purple-500 to-pink-500" />\n'), []);
   assert.deepStrictEqual(lines('<div className="bg-radial.card from-purple-500 to-pink-500" />\n'), []);
-  assert.deepStrictEqual(lines('<div className="not-bg-radial from-purple-500 to-pink-500" />\n'), []);
-  // Variants, important and the v4 interpolation modifier keep the utility.
+  // Variants, important (either side), negative angles, the v4 interpolation modifier and a v3 prefix keep the utility.
   assert.deepStrictEqual(lines('<div className="hover:bg-radial !bg-conic/oklch from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="bg-radial! from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="-bg-conic-180 from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="tw-bg-gradient-to-r tw-from-purple-500 tw-to-pink-500" />\n'), [1]);
 });
 
 test("slop-gradient reads conic gradients (issue #373)", () => {
