@@ -1556,6 +1556,8 @@ test("img-no-alt flags shadcn/Radix AvatarImage and Avatar.Image without alt, an
   assert.deepStrictEqual(rulesFor('<Avatar><AvatarImage src={user.avatar} /><AvatarFallback>KY</AvatarFallback></Avatar>\n'), ["img-no-alt"]);
   assert.deepStrictEqual(rulesFor("<AvatarPrimitive.Image src={user.avatar} />\n"), ["img-no-alt"]);
   assert.deepStrictEqual(rulesFor("<Avatar.Image src={user.avatar} />\n"), ["img-no-alt"]);
+  // react-native-paper's Avatar.Image takes source, not src (#479).
+  assert.deepStrictEqual(rulesFor('<Avatar.Image size={24} source={require("../a.png")} />\n'), []);
   // Unflagged: alt present, or alt="" for decoration.
   assert.deepStrictEqual(rulesFor("<AvatarImage src={user.avatar} alt={user.name} />\n"), []);
   assert.deepStrictEqual(rulesFor('<AvatarImage src={user.avatar} alt="" />\n'), []);

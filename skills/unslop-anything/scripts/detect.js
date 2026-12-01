@@ -2963,6 +2963,8 @@ const rules = [
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if ((tag.startsWith("<Image") || tag.startsWith("<Picture")) && !/\ssrc\s*=/.test(tag)) continue;
+        // react-native-paper's Avatar.Image takes source, not src (#479).
+        if (tag.startsWith("<Avatar.Image") && /\ssource\s*=/.test(tag) && !/\ssrc\s*=/.test(tag)) continue;
         const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
         let hasAltShorthand = false;
         let hasSpread = false;
