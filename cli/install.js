@@ -12,7 +12,19 @@ if (args[0] === "detect") {
   return;
 }
 
-const home = os.homedir();
+if (args.includes("--version") || args.includes("-v")) {
+  console.log(require(path.join(root, "package.json")).version);
+  return;
+}
+
+function homeFolder() {
+  const home = os.homedir();
+  if (!home || !path.isAbsolute(home)) {
+    console.error("Could not find your home folder. Set HOME (USERPROFILE on Windows) to an absolute path.");
+    process.exit(1);
+  }
+  return home;
+}
 
 // Where each agent looks for skills. `global` is a folder in your home
 // directory, `project` is relative to the project you run the installer in.
@@ -32,15 +44,12 @@ const usage = `Usage:
   npx unslop-anything --agent codex,cursor install for these agents (${Object.keys(AGENTS).join(", ")})
   npx unslop-anything --project            install into this project instead of your home folder
   npx unslop-anything --dir <folder>       install into any skills folder
-  npx unslop-anything detect [paths...]    scan mobile and web source for slop`;
+  npx unslop-anything detect [paths...]    scan mobile and web source for slop
+  npx unslop-anything --version            print the package version`;
 
 function option(name) {
   const i = args.indexOf(name);
   if (i === -1) return null;
-  if (!args[i + 1] || args[i + 1].startsWith("--")) {
-    console.error(usage);
-    process.exit(1);
-  }
   return args[i + 1];
 }
 
@@ -51,9 +60,20 @@ if (args.includes("--help") || args.includes("-h")) {
 
 const withValue = ["--agent", "--dir"];
 const known = [...withValue, "--project", "--help", "-h"];
+const seen = new Set();
 for (let i = 0; i < args.length; i++) {
-  if (withValue.includes(args[i])) i++;
-  else if (args[i].startsWith("-") && !known.includes(args[i])) {
+  if (withValue.includes(args[i])) {
+    if (!args[i + 1] || args[i + 1].startsWith("--")) {
+      console.error(usage);
+      process.exit(1);
+    }
+    if (seen.has(args[i])) {
+      console.error(`${args[i]} was given more than once\n\n${usage}`);
+      process.exit(1);
+    }
+    seen.add(args[i]);
+    i++;
+  } else if (args[i].startsWith("-") && !known.includes(args[i])) {
     console.error(`Unknown option ${args[i]}\n\n${usage}`);
     process.exit(1);
   } else if (!args[i].startsWith("-")) {
@@ -62,45 +82,130 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
+if (args.includes("--dir") && (args.includes("--agent") || args.includes("--project"))) {
+  console.error(`--dir cannot be combined with --agent or --project\n\n${usage}`);
+  process.exit(1);
+}
+
 function removeOldSkill(base) {
   const old = path.join(base, "unslopovich");
   try {
-    if (/^name:\s*unslopovich\s*$/m.test(fs.readFileSync(path.join(old, "SKILL.md"), "utf8"))) {
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(path.join(old, "SKILL.md"), "utf8"));
+    if (front && /^name:\s*unslopovich\s*$/m.test(front[1])) {
       fs.rmSync(old, { recursive: true, force: true });
     }
   } catch {}
 }
 
-function isSkillFolder(dir) {
+function sameFile(a, b) {
   try {
-    const a = fs.statSync(dir);
-    const b = fs.statSync(skill);
-    return a.dev === b.dev && a.ino === b.ino;
+    const x = fs.statSync(a);
+    const y = fs.statSync(b);
+    return x.dev === y.dev && x.ino === y.ino;
   } catch {
     return false;
+  }
+}
+
+function resolveExisting(p) {
+  const rest = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(p), ...rest.slice().reverse());
+    } catch {
+      const parent = path.dirname(p);
+      if (parent === p) return path.join(p, ...rest.slice().reverse());
+      rest.push(path.basename(p));
+      p = parent;
+    }
+  }
+}
+
+function overlapsSkill(lexicalDest) {
+  const dest = resolveExisting(lexicalDest);
+  for (let p = dest; ; p = path.dirname(p)) {
+    if (sameFile(p, skill)) return true;
+    if (path.dirname(p) === p) break;
+  }
+  for (let p = skill; ; p = path.dirname(p)) {
+    if (sameFile(p, dest)) return true;
+    if (path.dirname(p) === p) break;
+  }
+  return false;
+}
+
+function swap(stage, dest) {
+  const olds = [];
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const old = `${stage}.old${attempt}`;
+      try {
+        fs.renameSync(dest, old);
+        olds.push(old);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      try {
+        fs.renameSync(stage, dest);
+        break;
+      } catch (e) {
+        if (attempt >= 4 || !["ENOTEMPTY", "EEXIST", "ENOTDIR", "EPERM"].includes(e.code)) throw e;
+      }
+    }
+  } catch (e) {
+    for (const old of olds) {
+      try {
+        fs.renameSync(old, dest);
+        break;
+      } catch {}
+    }
+    throw e;
+  }
+  for (const old of olds) {
+    try {
+      fs.rmSync(old, { recursive: true, force: true });
+    } catch {}
   }
 }
 
 function copySkill(base) {
   const dest = path.join(base, "unslop-anything");
   // Installing into the skill's own folder would delete each file before copying it onto itself.
-  if (isSkillFolder(dest)) {
-    console.error(`${dest} is where the skill is installed from, so there is nothing to install.`);
-    return null;
+  if (overlapsSkill(dest)) {
+    throw new Error(`${dest} is where the skill is installed from, so there is nothing to install.`);
+  }
+  let found = null;
+  try {
+    found = fs.lstatSync(dest);
+  } catch {}
+  if (found && found.isSymbolicLink()) {
+    throw new Error(`${dest} is a link, so it was left alone. Remove the link to install a copy there.`);
+  }
+  if (found && !found.isDirectory()) {
+    throw new Error(`${dest} is a file, so it was left alone. Move it to install the skill there.`);
+  }
+  fs.mkdirSync(base, { recursive: true });
+  const stage = path.join(base, `.unslop-anything-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  try {
+    fs.cpSync(skill, stage, { recursive: true });
+    swap(stage, dest);
+  } catch (e) {
+    fs.rmSync(stage, { recursive: true, force: true });
+    throw e;
   }
   removeOldSkill(base);
-  fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(skill)) {
-    fs.rmSync(path.join(dest, entry), { recursive: true, force: true });
-    fs.cpSync(path.join(skill, entry), path.join(dest, entry), { recursive: true });
-  }
   return dest;
 }
 
 const dir = option("--dir");
 if (dir) {
-  const dest = copySkill(path.resolve(dir.replace(/^~(?=$|\/)/, home)));
-  if (!dest) process.exit(1);
+  let dest;
+  try {
+    dest = copySkill(path.resolve(dir.replace(/^~(?=$|\/)/, homeFolder)));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
   console.log(`Dr. Unslopovich will see you now.\nInstalled to ${dest}\nNext, ask your agent: review my app with unslop-anything`);
   return;
 }
@@ -110,13 +215,13 @@ const requested = option("--agent");
 let agents;
 if (requested) {
   agents = requested.split(",").map((a) => a.trim().toLowerCase());
-  const unknown = agents.filter((a) => !AGENTS[a]);
+  const unknown = agents.filter((a) => !Object.hasOwn(AGENTS, a));
   if (unknown.length) {
     console.error(`Unknown agent: ${unknown.join(", ")}. Choose from ${Object.keys(AGENTS).join(", ")}.`);
     process.exit(1);
   }
 } else {
-  agents = Object.keys(AGENTS).filter((a) => AGENTS[a].seen.some((d) => fs.existsSync(path.join(home, d))));
+  agents = Object.keys(AGENTS).filter((a) => AGENTS[a].seen.some((d) => fs.existsSync(path.join(homeFolder(), d))));
   if (!agents.length) agents = ["claude"];
 }
 
@@ -129,15 +234,33 @@ for (const id of agents) {
     skipped.push(agent.name);
     continue;
   }
-  const base = project ? path.resolve(folder) : path.join(home, folder);
-  if (!installed.has(base)) installed.set(base, { dest: copySkill(base), agents: [] });
+  const base = project ? path.resolve(folder) : path.join(homeFolder(), folder);
+  if (!installed.has(base)) {
+    const entry = { dest: null, error: null, agents: [] };
+    try {
+      entry.dest = copySkill(base);
+    } catch (e) {
+      entry.error = e.message;
+    }
+    installed.set(base, entry);
+  }
   installed.get(base).agents.push(agent);
 }
 
-console.log("Dr. Unslopovich will see you now.");
-for (const { dest, agents: list } of installed.values()) {
-  if (!dest) continue;
-  console.log(`\n${list.map((a) => a.name).join(", ")}\n  installed to ${dest}`);
+const done = [...installed.values()].filter((entry) => entry.dest);
+if (done.length) console.log("Dr. Unslopovich will see you now.");
+for (const { dest, error, agents: list } of installed.values()) {
+  const names = list.map((a) => a.name).join(", ");
+  if (error) {
+    console.error(`\n${names}\n  not installed: ${error}`);
+    continue;
+  }
+  console.log(`\n${names}\n  installed to ${dest}`);
   for (const a of list) console.log(`  in ${a.name}: ${a.call} review my app`);
 }
-if (skipped.length) console.log(`\n${skipped.join(", ")}: no global skills folder. Run again with --project inside your project.`);
+if (skipped.length) {
+  const note = `\n${skipped.join(", ")}: no global skills folder. Run again with --project inside your project.`;
+  if (done.length) console.log(note);
+  else console.error(note);
+}
+if (!done.length || done.length < installed.size) process.exitCode = 1;

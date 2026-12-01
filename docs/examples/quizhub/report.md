@@ -1,7 +1,7 @@
 # Dr. Unslopovich: treat the quiz setup screen (QuizHub `/setup`)
 
-Command picked: `treat` (the user typed `/unslopovich treat the quiz setup screen`).
-Chart: there is no `.unslopovich/chart.md`. I worked out the stack and brand from the code. Running `chart` afterwards would record the decisions below so later visits don't flag them again.
+Command picked: `treat` (the user typed `/unslopovich treat the quiz setup screen`, today `/unslop-anything treat the quiz setup screen`).
+Chart: there is no `.unslopovich/chart.md` (today `.unslop-anything/chart.md`). I worked out the stack and brand from the code. Running `chart` afterwards would record the decisions below so later visits don't flag them again.
 
 ---
 
@@ -27,21 +27,21 @@ Performance: Not profiled. Static leads: none worth reporting on this screen. Th
 - `pages/QuizSetup.tsx:549-571`: the "Select Category" and "Number of Questions & Time" labels are not tied to their controls. The count tiles are buttons with no selected state for assistive technology. -> Use `<label htmlFor>`, and make the tiles a radio group inside a `fieldset` and `legend`.
 - `pages/QuizSetup.tsx:625-652`: the "Quiz Summary" box repeats the selected tile. It is a card inside a card inside the main card, with sparkle icons [`sparkle-icon`] and a blurred blob. -> Remove it.
 - `pages/QuizSetup.tsx:417-470, 481-527`: folders and tests are cards with emoji-in-gradient icon tiles [`emoji-icon`, `hover-scale`]. Every test carries two colored pills ("Medium", "Available Now"), and "Available Now" sits on every unrestricted test, so it means nothing. -> Use one list with rows: a folder icon in the text color, a status only when it carries information, and the difficulty as text.
-- `pages/QuizSetup.tsx:751-762`: in dark mode the difficulty and negative-marking pills in the modal stay light (no `dark:` variants).
-- `components/Footer.tsx:32-45, 87, 93`: the footer has a gradient strip, a purple-pink gradient logo tile, gradient wordmark text [`gradient-text`] and a heart that pulses forever [`decorative-pulse`]. This contradicts the header's real mark (amber bolt, "QuizHub" in primary indigo).
-- `components/CustomModal.tsx:43-45, 79-83`: the confirm buttons use purple-pink and red-rose gradients, the icons are emoji (💬 ⚠️ ✅), and there are no dialog semantics.
-- `components/Header.tsx`: the mobile theme toggle and the menu button have no accessible name. The profile button sets `focus:outline-none` with nothing in its place. The "App" pill uses a gradient and a hover lift.
+- `pages/QuizSetup.tsx:751-762`: in dark mode the difficulty and negative-marking pills in the modal stay light (no `dark:` variants). -> Add `dark:` variants.
+- `components/Footer.tsx:32-45, 87, 93`: the footer has a gradient strip, a purple-pink gradient logo tile, gradient wordmark text [`gradient-text`] and a heart that pulses forever [`decorative-pulse`]. This contradicts the header's real mark (amber bolt, "QuizHub" in primary indigo). -> Match the header's mark and remove the strip, the gradient text, and the pulse.
+- `components/CustomModal.tsx:42-44, 82-84`: the confirm buttons use purple-pink and red-rose gradients, the icons are emoji (💬 ⚠️ ✅), and there are no dialog semantics. -> Use solid semantic colors, drop the emoji, and add `role="dialog"`, `aria-modal`, and labels.
+- `components/Header.tsx:44-46, 65, 105-114`: the mobile theme toggle and the menu button have no accessible name. The profile button sets `focus:outline-none` with nothing in its place. The "App" pill uses a gradient and a hover lift. -> Name both buttons, give the profile button a visible focus ring, and use an outline style for the pill.
 
 **Minor**
-- `pages/QuizSetup.tsx:413, 477`: tracked small-caps section labels ("SUB-SECTIONS & CATEGORIES") [`tracked-caps-label`].
-- `pages/QuizSetup.tsx:392, 677, 795`: emoji standing in for icons (🏠 📝 🚀) [`emoji-icon`].
-- Copy: "Configure Your Quiz", "begin your learning journey", "for a unique experience". Title Case everywhere.
-- `pages/QuizSetup.tsx:671-696`: the "Quiz Features" card repeats the shuffle line above it. I checked the claims against the code and they are true (2x pool and Fisher-Yates in `utils/api.ts`, autosave every 5000ms and mark-for-review in `QuizRunner.tsx`), so I kept them as plain text.
+- `pages/QuizSetup.tsx:413, 477`: tracked small-caps section labels ("SUB-SECTIONS & CATEGORIES") [`tracked-caps-label`]. -> Use sentence-case headings without tracking.
+- `pages/QuizSetup.tsx:392, 677, 795`: emoji standing in for icons (🏠 📝 🚀) [`emoji-icon`]. -> Use plain text or lucide icons in the text color.
+- `pages/QuizSetup.tsx`: copy such as "Configure Your Quiz", "begin your learning journey", "for a unique experience", and Title Case everywhere. -> Use the product's own nouns and sentence case.
+- `pages/QuizSetup.tsx:671-696`: the "Quiz Features" card repeats the shuffle line above it. I checked the claims against the code and they are true (2x pool and Fisher-Yates in `utils/api.ts`, autosave every 5000ms and mark-for-review in `QuizRunner.tsx`), so I kept them as plain text. -> Keep the claims as one plain paragraph and drop the card.
 
 **Ask first**
-- `pages/QuizSetup.tsx:loadData`: replacing `Promise.all` with `Promise.allSettled` would keep the team's tests visible when only Open Trivia DB is down. It changes how the screen's data loads, so I left it. Recommended.
-- The folder you are in lives only in component state, so browser Back leaves `/setup` entirely, and a folder can't be shared or reopened. Moving it into the URL (`/setup?folder=…`) changes URLs and navigation.
-- `admin/utils/adminFirestore.ts:251-305`: `getPublishedAdminQuizzes` and `getAllQuizFolders` swallow errors and return `[]`, so a Firestore failure makes the whole "Tests by the QuizHub team" section disappear without a word. Fixing this means changing the data layer, which is outside this screen.
+- `pages/QuizSetup.tsx:loadData`: `Promise.all` drops the team's tests when only Open Trivia DB is down. -> Replace it with `Promise.allSettled`. It changes how the screen's data loads, so I left it. Recommended.
+- `pages/QuizSetup.tsx`: the folder you are in lives only in component state, so browser Back leaves `/setup` entirely, and a folder can't be shared or reopened. -> Move it into the URL (`/setup?folder=…`), which changes URLs and navigation.
+- `admin/utils/adminFirestore.ts:251-305`: `getPublishedAdminQuizzes` and `getAllQuizFolders` swallow errors and return `[]`, so a Firestore failure makes the whole "Tests by the QuizHub team" section disappear without a word. -> Return the error to the screen. This means changing the data layer, which is outside this screen.
 
 **Worth keeping**
 - The brand: the amber bolt (`accent #F59E0B`) and "QuizHub" in `primary #4F46E5` in the header.
@@ -165,11 +165,12 @@ Rule hits are evidence; I checked each one in context.
 | | Findings | By rule |
 |---|---|---|
 | Before (4 files) | 39 | slop-gradient 15, hover-scale 5, transition-all 4, sparkle-icon 4, emoji-icon 3, gradient-text 2, icon-tile 2, tracked-caps-label 2, clickable-div 1, decorative-pulse 1 |
-| After (5 files) | 0 | 5 hits were silenced inline with reasons (below) |
+| After (5 files) | 0 | 6 hits were silenced inline with reasons (below) |
 
 Inline ignores I added, each confirmed as a false positive:
 - `icon-tile` x4 (CustomModal close, Footer social links, the search clear button, the dialog close button): these are icon-only buttons and links that are transparent at rest and only show a hover background. They are not tinted tiles.
 - `clickable-div` x1 (the CustomModal backdrop): the div is `aria-hidden` and click-to-dismiss only. Escape and the Close button are the keyboard routes.
+- `status-dot` x1 (the dot beside "Live now"): the words say the status, so the dot is not the only signal.
 
 **Whole repo** (`node detect.js . --json`, 116 files)
 
@@ -192,7 +193,7 @@ TypeScript: `npx tsc --noEmit -p .` gives the same result before and after: 1 er
 4. **Count the colors.** Indigo means selection, link or primary action. Green means live, amber means opens later, gray means ended, and red means negative marking or an error. Nothing is decorative.
 5. **Find the dots.** There is one dot, on "Live now". It always comes with the words "Live now", so it reads without color.
 6. **Find the task.** Team tests are still first and practice second. The search box and the Back control kept their positions within the section. Start is closer to the length picker, and on a phone the practice Start button is at about 1000px instead of about 1250px in the loaded state. Every control is reachable with Tab in reading order (verified).
-7. **Detector** on the changed files: 0 after the 5 explained ignores.
+7. **Detector** on the changed files: 0 after the 6 explained ignores.
 8. **Fresh look.** I could not start a fresh-context reviewer: this agent has no sub-agent tool. The self-check above is mine, so it is not independent.
 9. **Not checked:** see below.
 
@@ -231,4 +232,4 @@ TypeScript: `npx tsc --noEmit -p .` gives the same result before and after: 1 er
 - Changed: `pages/QuizSetup.tsx`, `components/CustomModal.tsx`, `components/Footer.tsx`, `components/Header.tsx`, `index.css`.
 - Final screenshots: `cand/qh-after-desk.png`, `cand/qh-after-phone.png`.
 - Before and after state screenshots with mock data, at desk, phone, dark, folder, search, modal, load-failure, 768, 1920 and zoom: `cand/shots/before-*.png` and `cand/shots/after-*.png`.
-- Visit record: `QuizHub/.unslopovich/visits/2026-11-16-1046-quiz-setup.md`.
+- Visit record: `QuizHub/.unslopovich/visits/2026-11-16-1046-quiz-setup.md` (today under `.unslop-anything/visits/`).

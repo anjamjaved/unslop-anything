@@ -54,8 +54,8 @@ The app says something that is not so.
 - Content under the notch, home indicator, or system bars [`safe-area-off`]
 - Swipe back or predictive back broken [`back-gesture`]
 - Long lists without pull to refresh where freshness matters, or without virtualization [`unvirtualized-list`]
-- Every element fading and sliding in on mount, or animation that blocks input
-- Motion by habit: transitions on every property [`transition-all`], cards that grow on hover [`hover-scale`], dots and badges that pulse forever [`decorative-pulse`]
+- Every element fading and sliding in on mount [`entrance-everywhere`], or animation that blocks input
+- Motion by habit: transitions on every property [`transition-all`], cards that grow on hover [`hover-scale`], dots and badges that pulse or bounce forever [`decorative-pulse`]
 - Haptics on everything, or none on moments that deserve confirmation
 - Fixed heights or fixed text sizes that clip when the user enlarges text [`fixed-text-size`]
 
@@ -83,7 +83,7 @@ The look that replaced the purple one. It reads as tasteful and calm, and it is 
 - Large empty margins presented as calm, so the content a user came for gets less of the screen than the chrome
 - Gray secondary text under every title, repeating it in other words
 - A stat row of three numbers at the top of every main screen
-- One font size and weight doing every job, or a web font replacing good system type for no brand reason
+- One font size and weight doing every job, or a web font replacing good system type for no brand reason, most often Inter loaded as the only font [`default-font`]
 - Identical spacing everywhere, so nothing is grouped
 - Centered text where a left-aligned list would read faster
 - Low-contrast gray text on tinted backgrounds
@@ -116,4 +116,5 @@ You can only suspect these from code. See [performance.md](performance.md).
 
 - A hit is a lead. Open the file and confirm it is real in this product before you report it.
 - No hit means nothing. Most of sections 1, 2, and 6 cannot be seen in code at all.
-- Silence a confirmed false positive with `// unslop-anything-ignore <rule-id>` on that line or the line above. In XML and HTML files, where `//` is not a comment, use `<!-- unslop-anything-ignore <rule-id> -->` instead. In CSS, where `//` is not a comment either (the line would merge into the next selector and the browser would drop that rule), use `/* unslop-anything-ignore <rule-id> */`. Or list the rule under `ignoreRules` in `.unslop-anything/config.json` when the chart accepts it project-wide.
+- A clean run is not a clean repo. When it scans a folder, it does not read dependency and build folders (`node_modules`, `Pods`, `vendor`, `build`, `dist`, `generated`, `www`, and any folder that starts with a dot), test folders (`test`, `tests`, `testing`, `__tests__`, `__mocks__`, `__fixtures__`, `fixtures`, `mocks`, `e2e`, `androidTest`, `testDebug`, `UITests`) and test files (a name ending in `.test`, `.spec`, `.stories`, `.preview`, `.fixture` or `.mock` before the extension, `_test.dart`, and native `*Tests` and `*Previews` Swift and Kotlin files), which `--include-tests` reads, `*.min.js` and `*.d.ts` files, or symbolic links, and it does not scan a file over 1,000,000 characters (the output lists it as skipped). A path named directly as a target is read even when it matches these exclusions, except that a path in `ignorePaths` is still ignored and a file over that size is still not scanned. If one of these holds code the review is about, say so under Not checked.
+- Silence a confirmed false positive with `// unslop-anything-ignore <rule-id>` on that line or the line above. Name the rule. Several ids can follow the marker, separated by commas or spaces, and a misspelled id silences nothing. In XML and HTML files, where `//` is not a comment, use `<!-- unslop-anything-ignore <rule-id> -->` instead. In CSS, where `//` is not a comment either (the line would merge into the next selector and the browser would drop that rule), use `/* unslop-anything-ignore <rule-id> */`. In JSX, a `//` comment between tags would show up as text on the page, so use `{/* unslop-anything-ignore <rule-id> */}`. Or list the rule under `ignoreRules` in `.unslop-anything/config.json` when the chart accepts it project-wide.

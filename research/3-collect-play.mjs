@@ -5,7 +5,7 @@
 import gplay from "google-play-scraper";
 import { PLAY_COUNTRIES, PLAY_SORTS, REQUEST_DELAY_MS } from "./config.mjs";
 import { collectPlatform } from "./lib/collect.mjs";
-import { sleep, args } from "./lib/util.mjs";
+import { sleep, args, isMain } from "./lib/util.mjs";
 
 export function parsePlayReview(r) {
   return {
@@ -51,6 +51,6 @@ async function* fetchPass(app, { country, sort }) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   await collectPlatform("play", { countries: PLAY_COUNTRIES, sorts: PLAY_SORTS, fetchPass, limit: args().limit, concurrency: args().concurrency, stopAt: args()["stop-at"] });
 }
