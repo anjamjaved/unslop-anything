@@ -4,7 +4,7 @@
 
 import { APPLE_COUNTRIES, APPLE_SORTS, REQUEST_DELAY_MS } from "./config.mjs";
 import { collectPlatform } from "./lib/collect.mjs";
-import { getJson, args } from "./lib/util.mjs";
+import { getJson, args, isMain } from "./lib/util.mjs";
 
 export function parseAppleEntry(e) {
   if (!e?.["im:rating"]) return null;
@@ -31,6 +31,6 @@ async function* fetchPass(app, { country, sort }) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   await collectPlatform("apple", { countries: APPLE_COUNTRIES, sorts: APPLE_SORTS, fetchPass, limit: args().limit, concurrency: args().concurrency, stopAt: args()["stop-at"] });
 }
