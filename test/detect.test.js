@@ -1185,6 +1185,39 @@ test("Vue, Svelte and Astro slop is caught", () => {
   }
 });
 
+const TEMPLATE_FILES = ["page.blade.php", "page.html.erb", "page.twig", "page.njk", "page.liquid", "page.hbs", "page.handlebars", "page.ejs"];
+
+test("server-rendered templates are scanned as web", () => {
+  const src = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+  for (const file of [...TEMPLATE_FILES, "PAGE.BLADE.PHP"]) {
+    const rules = scanSource(src, file).map((f) => f.rule);
+    assert.ok(rules.includes("slop-gradient"), `${file} missing slop-gradient`);
+  }
+  // A bare .php or .erb file is not necessarily markup, so it stays unsupported.
+  for (const file of ["helpers.php", "page.erb", "notes.php.erb", ".blade.php"]) {
+    assert.deepStrictEqual(scanSource(src, file), [], file);
+  }
+});
+
+test("a directory scan reads server-rendered templates and skips bare .php", () => {
+  const root = fs.mkdtempSync(path.join(require("os").tmpdir(), "unslop-templates-"));
+  try {
+    const src = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+    for (const file of TEMPLATE_FILES) fs.writeFileSync(path.join(root, file), src);
+    fs.writeFileSync(path.join(root, "helpers.php"), src);
+    fs.writeFileSync(path.join(root, "mail.erb"), src);
+    const result = scan([root]);
+    assert.strictEqual(result.filesScanned, TEMPLATE_FILES.length);
+    const flagged = new Set(result.findings.filter((f) => f.rule === "slop-gradient").map((f) => path.basename(f.file)));
+    assert.deepStrictEqual([...flagged].sort(), [...TEMPLATE_FILES].sort());
+    const helpers = scan([path.join(root, "helpers.php")]);
+    assert.strictEqual(helpers.filesScanned, 0);
+    assert.match(helpers.message, /\.blade\.php/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("JS comments inside Vue, Svelte and Astro script blocks are ignored", () => {
   for (const file of ["Pricing.vue", "Card.svelte", "Hero.astro"]) {
     const found = rulesIn(path.join("web", file));
