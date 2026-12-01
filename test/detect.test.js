@@ -5155,6 +5155,18 @@ test("default-font flags Inter as the only font on a website", () => {
   assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter');\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: Inter; }\n", "a.css"), [1]);
 });
 
+test("default-font counts a --font-* custom property as a second family (issue #477)", () => {
+  const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "default-font");
+  // A display face in a --font-* variable is a pairing with Inter.
+  assert.deepStrictEqual(rulesFor(':root {\n  --font-display: "Fraunces", serif;\n}\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: var(--font-display); }\n', "globals.css"), []);
+  // Near misses: Inter alone in a --font-* variable, or only a --font-family variable, still fire.
+  assert.deepStrictEqual(rulesFor(':root {\n  --font-sans: "Inter";\n}\nbody { font-family: var(--font-sans); }\n', "globals.css").length, 1);
+  assert.deepStrictEqual(rulesFor("body { font-family: Inter, sans-serif; }\n", "only.css").length, 1);
+  assert.deepStrictEqual(rulesFor(":root { --font-family: Fraunces; }\nbody { font-family: Inter; }\n", "a.css").length, 1);
+  // Size and weight tokens in --font-* are not families, so Inter alone still fires.
+  assert.deepStrictEqual(rulesFor(":root { --font-size-base: 16px; --font-weight-bold: 700; --font-line-tight: 1.25; }\nbody { font-family: Inter, sans-serif; }\n", "a.css").length, 1);
+});
+
 test("default-font stays quiet on pairings, lookalikes and native code", () => {
   const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "default-font");
   // Inter next to a second family is a real pairing.
