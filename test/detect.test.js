@@ -2912,6 +2912,24 @@ test("sparkle-icon flags the singular and combined icon names", () => {
   assert.deepStrictEqual(rulesFor("<SparkleCounter />\n"), []);
 });
 
+test("sparkle-icon skips auto_fix_* used as a key or a variable name (issue #476)", () => {
+  const lines = (src, file = "config.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+  const src = [
+    "export const config = {",
+    "  auto_fix_off: true,",
+    "  auto_fix_high?: false,",
+    "};",
+    "const auto_fix_normal = 1;",
+    "let auto_fix_off;",
+    'export const icon = <span className="material-icons">auto_fix_high</span>;',
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [7]);
+  assert.deepStrictEqual(lines("final a = Icon(Icons.auto_fix_high);\n", "icon.dart"), [1]);
+  assert.deepStrictEqual(lines('<Icon name="auto_fix_normal" />\n'), [1]);
+  assert.deepStrictEqual(lines("if (mode === auto_fix_off) {}\n"), [1]);
+});
+
 test("sparkle-icon flags Lucide Stars and Wand2 and Material auto_fix_high (issue #408)", () => {
   const lines = (src, file = "Toolbar.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
   const src = [
