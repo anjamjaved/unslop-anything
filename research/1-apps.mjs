@@ -2,9 +2,10 @@
 // top-free chart and draw apps from three rank bands with a fixed seed.
 // Output: data/apps.json
 
+import fs from "node:fs";
 import gplay from "google-play-scraper";
 import { CATEGORIES, APPS_PER_CATEGORY, RANK_BANDS, CHART_COUNTRY, SEED } from "./config.mjs";
-import { dataPath, getJson, rng, shuffle, hash, writeJson, readJson, log, sleep, args } from "./lib/util.mjs";
+import { dataPath, getJson, rng, shuffle, hash, writeJson, readJson, log, sleep, args, isMain } from "./lib/util.mjs";
 
 // chart: "free" or "paid".
 async function appleChart(genre, chart = "free", country = CHART_COUNTRY) {
@@ -88,9 +89,19 @@ async function extend(platform, perCategory, chart = "free", { all = false, char
   log(`added ${added} ${platform} apps in round ${round}`);
 }
 
+export function guardAppsFile(file, force) {
+  if (!fs.existsSync(file)) return null;
+  if (!force) throw new Error(`${file} already exists; running this step again would replace it and drop the apps added with --add. Pass --force to replace it (a copy is kept).`);
+  const backup = `${file}.${new Date().toISOString().replace(/[:.]/g, "-")}.bak`;
+  fs.copyFileSync(file, backup);
+  return backup;
+}
+
 async function main() {
   const opts = args();
   if (opts.add) return extend(opts.add, Number(opts["per-category"]), opts.chart || "free", { all: !!opts.all, chartCountry: opts["chart-country"] || CHART_COUNTRY });
+  const backup = guardAppsFile(dataPath("apps.json"), !!opts.force);
+  if (backup) log(`kept a copy of the old apps.json at ${backup}`);
   const apps = [];
   const seen = new Set();
   for (const [category, stores] of Object.entries(CATEGORIES)) {
@@ -115,4 +126,4 @@ async function main() {
   log(`apps: ${apps.length} (apple ${by("apple")}, play ${by("play")})`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();

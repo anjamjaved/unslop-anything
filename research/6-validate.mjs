@@ -8,8 +8,8 @@
 import fs from "node:fs";
 import { EFFORT, VALIDATION_SIZE, VALIDATION_EFFORT, SEED } from "./config.mjs";
 import { THEME_IDS } from "./lib/taxonomy.mjs";
-import { runBatches } from "./lib/claude.mjs";
-import { dataPath, readJsonlGz, writeJson, rng, shuffle, args, log, RESULTS } from "./lib/util.mjs";
+import { runBatches, paramsFingerprint } from "./lib/claude.mjs";
+import { dataPath, readJsonlGz, writeJson, writeText, rng, shuffle, assertKeys, args, log, isMain, RESULTS } from "./lib/util.mjs";
 
 // Cohen's kappa for one binary label over paired observations.
 export function kappa(a, b) {
@@ -42,7 +42,8 @@ export function agreement(pairs) {
     };
   }
   out.complaint = { kappa: kappa(pairs.map(([x]) => x.complaint), pairs.map(([, y]) => y.complaint)) };
-  out.primary = { agreement: pairs.filter(([x, y]) => x.primary === y.primary).length / pairs.length };
+  const named = pairs.filter(([x, y]) => x.primary && y.primary);
+  out.primary = { n: named.length, agreement: named.length ? named.filter(([x, y]) => x.primary === y.primary).length / named.length : null };
   return out;
 }
 
@@ -82,7 +83,10 @@ export function parseCsv(text) {
 async function main() {
   const opts = args();
   const sample = readJsonlGz(dataPath("sample.jsonl.gz"));
-  const labels = new Map(readJsonlGz(dataPath("labels.jsonl.gz")).map((l) => [l.key, l]));
+  const labelRows = readJsonlGz(dataPath("labels.jsonl.gz"));
+  assertKeys(labelRows, "labels.jsonl.gz");
+  if (labelRows.some((l) => l.params !== paramsFingerprint(EFFORT))) throw new Error(`labels.jsonl.gz was not made with the current settings at effort ${EFFORT}; its labels cannot be compared with a re-label at ${VALIDATION_EFFORT}`);
+  const labels = new Map(labelRows.map((l) => [l.key, l]));
   const subset = shuffle(sample.filter((s) => labels.has(s.key)), rng(SEED ^ 0xa11ce)).slice(0, VALIDATION_SIZE);
   const sheet = dataPath("validation", "human.csv");
 
@@ -99,23 +103,28 @@ async function main() {
       const header = ["key", "store", "stars", "title", "text", "complaint (y/n)", "themes (comma separated)"];
       const lines = [header.map(csvCell).join(",")];
       for (const s of subset) lines.push([s.key, s.platform, s.review.rating, s.review.title, s.review.text, "", ""].map(csvCell).join(","));
-      fs.writeFileSync(sheet, lines.join("\n") + "\n");
+      writeText(sheet, lines.join("\n") + "\n");
     }
     log(`agreement written to results/validation.json; hand-label ${sheet} and run --score`);
     return;
   }
 
   const rows = parseCsv(fs.readFileSync(sheet, "utf8")).slice(1).filter((r) => r[5]);
+  assertKeys(rows.map((r) => ({ key: r[0] })), sheet);
   const human = new Map(
     rows.map((r) => [
       r[0],
       {
         complaint: /^y/i.test(r[5].trim()),
-        themes: r[6].split(",").map((t) => t.trim()).filter((t) => THEME_IDS.includes(t)),
+        themes: (r[6] ?? "").split(",").map((t) => t.trim()).filter((t) => THEME_IDS.includes(t)),
       },
     ]),
   );
-  const high = new Map(readJsonlGz(dataPath("validation", "labels-high.jsonl.gz")).map((l) => [l.key, l]));
+  const highFile = dataPath("validation", "labels-high.jsonl.gz");
+  const highRows = readJsonlGz(highFile);
+  assertKeys(highRows, highFile);
+  if (highRows.some((l) => l.params !== paramsFingerprint(VALIDATION_EFFORT))) throw new Error(`${highFile} was not made with the current settings at effort ${VALIDATION_EFFORT}; delete it and validation/state.json, then run 6-validate.mjs without --score to label again before scoring`);
+  const high = new Map(highRows.map((l) => [l.key, l]));
   const keys = [...human.keys()].filter((k) => labels.has(k));
   writeJson(`${RESULTS}/validation-human.json`, {
     humanLabelled: keys.length,
@@ -125,4 +134,4 @@ async function main() {
   log(`compared ${keys.length} hand labels; written to results/validation-human.json`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();
