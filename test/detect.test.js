@@ -277,10 +277,19 @@ test("oops-error ignores log calls and thrown errors", () => {
   assert.deepStrictEqual(scanSource('const msg = "Oops, something went wrong";\n', "a.ts").map((f) => f.rule), ["oops-error"]);
 });
 
+test("oops-error ignores Kotlin throw and Timber logs (issue #457)", () => {
+  assert.deepStrictEqual(scanSource('throw IllegalStateException("Something went wrong")\n', "Main.kt"), []);
+  assert.deepStrictEqual(scanSource('Timber.e("Something went wrong")\n', "Main.kt"), []);
+  // Visible UI text still flags.
+  assert.deepStrictEqual(scanSource('Text("Something went wrong")\n', "Main.kt").map((f) => f.rule), ["oops-error"]);});
+});
+
 test("oops-error skips error constructor messages (issue #473)", () => {
   const src = [
     'const load = () => Promise.reject(new Error("An unexpected error occurred"));',
+    
     'const parse = () => new ParseError(',
+    
     '  "An unexpected error occurred",',
     ');',
     'onFailure(new Error("An unexpected error occurred"));',
