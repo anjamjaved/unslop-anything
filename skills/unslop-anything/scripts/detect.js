@@ -252,7 +252,10 @@ const SLOP_COLOR_NAME = /(?:\.|Colors\.|Color\.|\b)(?:system)?(purple|deepPurple
 
 // Keywords that may be followed directly by a string literal with no space,
 // as in return'é' or case'x':.
-const KEYWORD_BEFORE_STRING = /(?:^|[^\p{L}\p{M}\p{N}_$])(?:return|typeof|case|throw|do|else|in|of|void|yield|await|import|from|default|delete)$/u;
+const KEYWORD_BEFORE_STRING = /(?:^|[^\p{L}\p{M}\p{N}_$.])(return|typeof|case|throw|do|else|in|of|void|yield|await|import|from|default|delete)$/u;
+const STATEMENT_KEYWORDS = new Set(["return", "case", "throw", "do", "else", "import"]);
+const UNARY_KEYWORDS = new Set(["typeof", "void", "delete", "yield", "await"]);
+const EXPR_PRECEDING_KEYWORD = /(?:^|[^\p{L}\p{M}\p{N}_$.])(?:return|case|throw|do|else|in|of|typeof|void|delete|yield|await|default)$/u;
 // English contraction and possessive endings, as in case's or else'd.
 const CONTRACTION_SUFFIX = /^(?:s|t|d|m|re|ve|ll)(?![\p{L}\p{M}\p{N}_$'])/iu;
 
@@ -260,25 +263,101 @@ const CONTRACTION_SUFFIX = /^(?:s|t|d|m|re|ve|ll)(?![\p{L}\p{M}\p{N}_$'])/iu;
 // before it and a letter directly after it.
 function isBetweenLetters(text, i) {
   return (
-    /[\p{L}\p{M}]$/u.test(text.slice(Math.max(0, i - 2), i)) &&
-    /^\p{L}/u.test(text.slice(i + 1, i + 3))
+    /[\p{L}\p{M}]$/u.test(text.slice(Math.max(0, i - 4), i)) &&
+    /^\p{L}/u.test(text.slice(i + 1, i + 4))
   );
 }
 
+// True when `keyword` at `keywordStart` sits where that keyword can start in
+// code, rather than after prose words (`someone else's`, `the default's`) or
+// right after a tag's closing `>` (`<p>else's`).
+function canKeywordStartAt(text, keywordStart, keyword) {
+  let p = keywordStart - 1;
+  while (p >= 0 && (text[p] === " " || text[p] === "\t")) p--;
+  const before = p >= 0 ? text[p] : "\n";
+  const afterBlockComment = before === "/" && text[p - 1] === "*";
+
+  if (STATEMENT_KEYWORDS.has(keyword)) {
+    return before === "\n" || before === "\r" || ";{}):".includes(before) || afterBlockComment;
+  }
+  if (keyword === "default") {
+    return /(?:^|[^\p{L}\p{M}\p{N}_$.])export$/u.test(text.slice(Math.max(0, p - 8), p + 1));
+  }
+  if (keyword === "from") {
+    if (before === "}" || before === "*") return true;
+    const prefix = text.slice(Math.max(0, keywordStart - 256), keywordStart);
+    const nl = prefix.lastIndexOf("\n");
+    const clause = nl === -1 ? prefix : prefix.slice(nl + 1);
+    return /(?:^|[^\p{L}\p{M}\p{N}_$.])(?:import|export)\b/u.test(clause);
+  }
+  if (keyword === "of") {
+    const prefix = text.slice(Math.max(0, keywordStart - 128), keywordStart);
+    const nl = prefix.lastIndexOf("\n");
+    const clause = nl === -1 ? prefix : prefix.slice(nl + 1);
+    return /\bfor\s*(?:await\s*)?\(/.test(clause);
+  }
+  if (UNARY_KEYWORDS.has(keyword)) {
+    if (before === "\n" || before === "\r" || afterBlockComment) return true;
+    if (before === ">") return text[p - 1] === "=" || text[p - 1] === ">";
+    if ("([{};,=:?!~+-*%&|^<".includes(before)) return true;
+    return EXPR_PRECEDING_KEYWORD.test(text.slice(Math.max(0, p - 10), p + 1));
+  }
+  // `in`: binary operator (`key in'...'`), not after English prose determiners.
+  if (before === ")" || before === "]" || before === '"' || before === "'" || before === "`") return true;
+  if (!/[\p{L}\p{M}\p{N}_$]/u.test(before)) return false;
+  const prevWord = /[\p{L}\p{M}\p{N}_$]+$/u.exec(text.slice(Math.max(0, p - 16), p + 1));
+  return !prevWord || !/^(?:the|an?|and|or|of|for|to|with|all|know)$/i.test(prevWord[0]);
+}
+
+// True when the apostrophe at `close` can terminate a single-quoted code
+// literal on the same line, rather than sitting inside another contraction
+// (`isn't`), opening a quoted word or attribute (`'café'`, `systemName='...'`),
+// or ending a plural possessive before prose (`parents' house`).
+function isClosingStringDelimiter(text, close) {
+  const immediate = text[close + 1];
+  if (immediate === undefined || immediate === "\n" || immediate === "\r") return true;
+  if (/[\p{L}\p{M}\p{N}_$'"`({]/u.test(immediate)) return false;
+  if (immediate !== " " && immediate !== "\t") {
+    if (immediate === "<" && text[close + 2] === "/") return false;
+    return ";,:)]}.?+-*/%=!<>|&^[".includes(immediate);
+  }
+  let after = close + 1;
+  while (after < text.length && (text[after] === " " || text[after] === "\t")) after++;
+  const next = text[after];
+  if (next === undefined || next === "\n" || next === "\r") return true;
+  if (next === "<" && /^(?:\/|[A-Z]|[a-z]+[\s/>])/.test(text.slice(after + 1, after + 20))) return false;
+  if (";,:)]}.?+-*/%=!<>|&^".includes(next)) return true;
+  return /^(?:as|satisfies|in|instanceof)\b/.test(text.slice(after, after + 12));
+}
+
 // True when the apostrophe at `i` opens a string literal written directly
-// after a keyword (return'é'). Prose that happens to end in a keyword stays
-// prose: an apostrophe with no later apostrophe on the same line (case'in,
-// someone else's) is not a string opening. After a contraction ending the
-// later apostrophe must also look like a delimiter, so return's value' opens
-// a string while someone else's café isn't open stays prose.
+// after a keyword (return'é', return's value'). Prose that happens to end in a
+// keyword stays prose: words after prose tokens (someone else's 'café',
+// someone else's café <Image systemName='...' />), apostrophes with no closing
+// delimiter on the same line (case'in), and contractions followed only by
+// another contraction or quoted prose are not string openings.
 function isKeywordStringOpening(text, i) {
-  if (!KEYWORD_BEFORE_STRING.test(text.slice(Math.max(0, i - 8), i))) return false;
+  const match = KEYWORD_BEFORE_STRING.exec(text.slice(Math.max(0, i - 10), i));
+  if (!match) return false;
+  const keyword = match[1];
+  if (!canKeywordStartAt(text, i - keyword.length, keyword)) return false;
   // Stop at the end of the line so the lookup never walks the rest of the file.
   let close = i + 1;
-  while (close < text.length && text[close] !== "'" && text[close] !== "\n") close++;
+  while (close < text.length && text[close] !== "\n" && text[close] !== "\r") {
+    if (text[close] === "\\") {
+      if (text[close + 1] === "\n" || text[close + 1] === "\r") break;
+      close += 2;
+      continue;
+    }
+    if (text[close] === "'") break;
+    close++;
+  }
   if (text[close] !== "'") return false;
-  if (!CONTRACTION_SUFFIX.test(text.slice(i + 1, i + 5))) return true;
-  return !isBetweenLetters(text, close);
+  if (!isClosingStringDelimiter(text, close)) return false;
+  if (CONTRACTION_SUFFIX.test(text.slice(i + 1, i + 5))) {
+    if (/<[A-Za-z][\w:.-]*\b[^>]*=$/.test(text.slice(i + 1, close))) return false;
+  }
+  return true;
 }
 
 // True when the apostrophe at `i` sits inside prose (JSX/HTML text such as

@@ -2568,7 +2568,14 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
 
   // A quote written directly after a keyword (return'é') opens a string
   // literal, so later literals are still scanned and trailing comments blanked.
-  for (const literal of ["return'é'", "return'e'", "return's'", "return's value'", "return's can\\'t value'"]) {
+  for (const literal of [
+    "return'é'",
+    "return'e'",
+    "return's'",
+    "return's value'",
+    "return's can\\'t value'",
+    "return's don\\'t'",
+  ]) {
     const keywordLiteral = `function label(){${literal};}\nconst icon = <Image systemName="wand.and.stars" />;\n`;
     assert.deepStrictEqual(
       scanSource(keywordLiteral, "Hero.tsx").map((f) => [f.line, f.rule]),
@@ -2578,15 +2585,33 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
     const keywordComment = `function label(){${literal};} // <Sparkles />\n`;
     assert.deepStrictEqual(scanSource(keywordComment, "Hero.tsx"), [], literal);
   }
+  for (const stmt of [
+    "export default's value';",
+    "import icon from's';",
+    "for (const ch of's') {}",
+  ]) {
+    const src = `${stmt} // <Sparkles />\nconst icon = <Image systemName="wand.and.stars" />;\n`;
+    assert.deepStrictEqual(
+      scanSource(src, "Hero.tsx").map((f) => [f.line, f.rule]),
+      [[2, "sparkle-icon"]],
+      stmt,
+    );
+  }
 
   // Prose that ends in a keyword stays prose: contractions (also when another
-  // contraction follows on the same line), and apostrophes with no closing
-  // quote on the same line.
+  // contraction, a single-quoted phrase, or a single-quoted JSX attribute
+  // follows on the same line), and apostrophes with no closing quote on the
+  // same line.
   for (const prose of [
     "someone else's café",
     "someone else's café isn't open",
+    "someone else's 'café'",
+    "else's 'café'",
     "the default's fine",
+    "the default's 'fine'",
     "the do's and don'ts",
+    "the do's and 'rules'",
+    "know the in's and 'outs'",
     "case'in sonucu",
     "return'ün değeri",
   ]) {
@@ -2603,7 +2628,41 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
       [[4, "sparkle-icon"]],
       prose,
     );
+    const keywordProseComment = `const view = <p>${prose}</p>; // <Sparkles />\n`;
+    assert.deepStrictEqual(scanSource(keywordProseComment, "Screen.tsx"), [], prose);
   }
+
+  // A single-quoted JSX attribute on the same line as a keyword-ending
+  // possessive must still be scanned as an attribute literal, and any trailing
+  // comment on that line must still be blanked.
+  const proseBeforeSingleQuotedIconAttr = [
+    "const view = <p>someone else's café <Image systemName='wand.and.stars' /></p>; // <Sparkles />",
+    'const icon = <Image systemName="wand.and.stars" />;',
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(proseBeforeSingleQuotedIconAttr, "Screen.tsx").map((f) => [f.line, f.rule]),
+    [[1, "sparkle-icon"], [2, "sparkle-icon"]],
+  );
+  const proseBeforeSingleQuotedPlainAttr = [
+    "const view = <p>someone else's café <Image accessibilityLabel='photo' /></p>; // <Sparkles />",
+    'const icon = <Image systemName="wand.and.stars" />;',
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(proseBeforeSingleQuotedPlainAttr, "Screen.tsx").map((f) => [f.line, f.rule]),
+    [[2, "sparkle-icon"]],
+  );
+  const indentedProseBeforeSingleQuotedAttr = [
+    "export const Screen = () => (",
+    "  <p>",
+    "    else's 'café' <Image accessibilityLabel='photo' />",
+    "  </p>",
+    "); // <Sparkles />",
+    'const icon = <Image systemName="wand.and.stars" />;',
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(indentedProseBeforeSingleQuotedAttr, "Screen.tsx").map((f) => [f.line, f.rule]),
+    [[6, "sparkle-icon"]],
+  );
 
   // Dart raw strings such as r'é' start with `r` before `'`, which must still
   // open a string literal rather than being skipped as a prose apostrophe.
