@@ -4167,6 +4167,9 @@ test("default-font flags Inter as the only font on a website", () => {
   assert.deepStrictEqual(linesFor("<p style='font-family: \"Inter\", sans-serif'>Hello</p>\n", "index.html"), [1]);
   // A --font-family custom property does not load or apply a font.
   assert.deepStrictEqual(linesFor(":root { --font-family: Fraunces; }\nbody { font-family: Inter; }\n", "a.css"), [2]);
+  // !important, with or without a space after the !, is not part of the family.
+  assert.deepStrictEqual(linesFor("body { font-family: Inter !important; }\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor("body { font-family: Inter ! IMPORTANT; }\n", "a.css"), [1]);
   // Once per file, on the first match.
   assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter');\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: Inter; }\n", "a.css"), [1]);
 });
