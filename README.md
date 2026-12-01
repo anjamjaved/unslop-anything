@@ -23,7 +23,7 @@ Rest under the starry, starry night.</em></p>
   <a href="https://github.com/erkamyaman/unslop-anything"><img src="https://img.shields.io/github/stars/erkamyaman/unslop-anything?style=social" alt="GitHub stars"></a>
 </p>
 
-<p align="center">5,008,684 app reviews read · 1 purple gradient found · 33 detector rules · one command</p>
+<p align="center">5,008,684 app reviews read · 1 purple gradient found · 34 detector rules · one command</p>
 
 <p align="center"><a href="research/README.md">The study behind it</a>: what people actually complain about, with the method and the code.</p>
 

@@ -1442,6 +1442,34 @@ const rules = [
     },
   },
   {
+    id: "default-lucide",
+    family: "looks-generated",
+    severity: "minor",
+    stacks: ["js", "web"],
+    message: "Lucide's generic feature icons (Zap, Rocket, Shield...) at the default stroke (first import in this file).",
+    fix: "Pick icons that name the action, not the mood. If the set should stay, give it a house style (stroke width, size) instead of the defaults. If the stroke is already set globally on .lucide in CSS, add default-lucide to ignoreRules in .unslop-anything/config.json.",
+    find({ code }) {
+      // Reported once per file, like transition-all: the tell is a grid of
+      // three or more stock feature icons, not one icon. Sparkles is left
+      // to sparkle-icon. A name counts only as a whole name, with Lucide's
+      // `...Icon` and `Lucide...` aliases, so ShieldOff or Stars stay quiet.
+      if (/(?<![\w-])(?:strokeWidth|stroke-width|absoluteStrokeWidth)(?![\w-])/.test(code)) return [];
+      const feature = /^(?:Lucide)?(Zap|Rocket|Shield|ShieldCheck|Star|Heart|TrendingUp|Users|Globe|Lock|Target|Award|Layers|Cpu|BarChart3|ChartBar|CheckCircle|CircleCheck)(?:Icon)?$/;
+      const re = /\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:lucide-(?:react|react-native|vue-next|svelte|angular|preact|solid)|@lucide\/(?:vue|svelte|astro))["']/;
+      const names = new Set();
+      let first = -1;
+      for (const m of matches(re, code)) {
+        if (first === -1) first = m.index;
+        for (const specifier of m[1].split(",")) {
+          const name = /^\s*(?:type\s+)?([\w$]+)/.exec(specifier)?.[1];
+          const base = name && feature.exec(name)?.[1];
+          if (base) names.add(base);
+        }
+      }
+      return names.size >= 3 ? [first] : [];
+    },
+  },
+  {
     id: "emoji-icon",
     family: "looks-generated",
     severity: "minor",

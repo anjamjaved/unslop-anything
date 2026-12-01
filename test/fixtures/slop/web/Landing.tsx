@@ -1,4 +1,4 @@
-import { Menu, Zap } from "lucide-react";
+import { Menu, Zap, Rocket, Shield } from "lucide-react";
 
 export default function Landing() {
   return (
@@ -21,6 +21,8 @@ export default function Landing() {
           </div>
           <input className="outline-none" placeholder="Email" />
         </div>
+        <div><Rocket /></div>
+        <div><Shield /></div>
       </div>
     </main>
   );
