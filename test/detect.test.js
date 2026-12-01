@@ -4187,6 +4187,8 @@ test("default-font stays quiet on pairings, lookalikes and native code", () => {
   assert.deepStrictEqual(rulesFor('import "@fontsource/inter-tight";\n', "main.ts"), []);
   assert.deepStrictEqual(rulesFor("@import url('https://fonts.googleapis.com/css2?family=Inter+Tight');\n", "a.css"), []);
   assert.deepStrictEqual(rulesFor("body { font-family: 'Interstate', sans-serif; }\n", "a.css"), []);
+  assert.deepStrictEqual(rulesFor("body {\n  font-family: Inter\n    Tight, sans-serif;\n}\n", "a.css"), []);
+  assert.deepStrictEqual(rulesFor("body {\n  font-family:\n    Inter,\n    sans-serif;\n}\n", "a.css").length, 1);
   assert.deepStrictEqual(rulesFor("body { font-family: system-ui, Inter, sans-serif; }\n", "a.css"), []);
   // Commented out.
   assert.deepStrictEqual(rulesFor("/* body { font-family: Inter; } */\n", "a.css"), []);
