@@ -3927,6 +3927,39 @@ test("clickable-div catches click handlers on i and svg icon elements (issue #35
   }
 });
 
+test("icon-tile flags a Flutter Container icon tile", () => {
+  const tileLines = (src) =>
+    scanSource(src, "row.dart", { kind: "mobile" }).filter((f) => f.rule === "icon-tile").map((f) => f.line);
+  assert.deepStrictEqual(
+    tileLines(
+      `Widget tile() => Container(width: 40, height: 40, decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.bolt, color: Colors.blue));`,
+    ),
+    [1],
+  );
+});
+
+test("icon-tile flags a Flutter Container icon tile with withValues", () => {
+  const tileLines = (src) =>
+    scanSource(src, "row.dart", { kind: "mobile" }).filter((f) => f.rule === "icon-tile").map((f) => f.line);
+  assert.deepStrictEqual(
+    tileLines(
+      `Widget tile() => Container(width: 40, height: 40, decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.bolt, color: Colors.blue));`,
+    ),
+    [1],
+  );
+});
+
+test("icon-tile stays quiet for a Flutter circle icon tile", () => {
+  const tileLines = (src) =>
+    scanSource(src, "row.dart", { kind: "mobile" }).filter((f) => f.rule === "icon-tile").map((f) => f.line);
+  assert.deepStrictEqual(
+    tileLines(
+      `Widget tile() => Container(width: 40, height: 40, decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), shape: BoxShape.circle), child: const Icon(Icons.bolt, color: Colors.blue));`,
+    ),
+    [],
+  );
+});
+
 test("nested-cards catches Flutter's Card.filled and Card.outlined (issue #356)", () => {
   const cardLines = (src) =>
     scanSource(src, "plans.dart", { kind: "mobile" }).filter((f) => f.rule === "nested-cards").map((f) => f.line);
