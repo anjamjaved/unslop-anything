@@ -1871,7 +1871,17 @@ const rules = [
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if ((tag.startsWith("<Image") || tag.startsWith("<Picture")) && !/\ssrc\s*=/.test(tag)) continue;
         const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
-        const hasAlt = /[\s:\[.]alt\]?\s*=|\{\s*alt\s*\}|\{\s*\.\.\./.test(stripped)
+        let hasAltShorthand = false;
+        let hasSpread = false;
+        walkTag(tag, m[0].length, undefined, (open, close) => {
+          const expression = tag.slice(open, close).trim();
+          const before = tag.slice(0, open - 1).trimEnd();
+          if (expression === "alt" && !before.endsWith("=")) hasAltShorthand = true;
+          if (expression.startsWith("...")) hasSpread = true;
+        });
+        const hasAlt = /[\s:\[.]alt\]?\s*=/.test(stripped)
+          || hasAltShorthand
+          || hasSpread
           || (stack === "web" && /\bv-bind\s*=\s*(?:"[^"]*\{\s*[^"]*\balt\s*(?::|[,}])[^"]*"|'[^']*\{\s*[^']*\balt\s*(?::|[,}])[^']*')/.test(tag))
           || (stack === "web" && /\s:?alt(?=[\s/>]|$)/.test(stripped));
         if (!hasAlt) hits.push(m.index);
