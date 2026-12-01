@@ -255,6 +255,7 @@ Or just ask in your own words ("review my app for AI slop") and the agent picks 
 - **Any other agent that reads `SKILL.md`:** `npx unslop-anything --dir path/to/its/skills`
 - **As a Claude Code plugin:** `/plugin marketplace add erkamyaman/unslop-anything`, then `/plugin install unslop-anything@unslop-anything`
 - **As a Codex plugin:** `codex plugin marketplace add erkamyaman/unslop-anything`, then `codex plugin add unslop-anything@unslop-anything` (the repo also ships `.agents/plugins/marketplace.json` for agents that read it)
+- **As a Hermes Agent plugin:** `hermes plugins install erkamyaman/unslop-anything --enable` (Hermes reads `plugin.json` at the repo root, an [Agent Plugins](https://agent-plugins.org/specification) manifest)
 - **With the open skills installer:** `npx skills add erkamyaman/unslop-anything`
 - **By hand:** copy `skills/unslop-anything` from this repo into your agent's skills folder
 
@@ -262,9 +263,9 @@ The skill is `SKILL.md`, a `reference/` folder it reads on demand, and the detec
 
 ## Update or remove
 
-Run `npx unslop-anything` again to update. As a plugin, `/plugin marketplace update unslop-anything` in Claude Code or `codex plugin marketplace upgrade` in Codex.
+Run `npx unslop-anything` again to update. As a plugin, `/plugin marketplace update unslop-anything` in Claude Code, `codex plugin marketplace upgrade` in Codex, or `hermes plugins update unslop-anything` in Hermes Agent.
 
-To remove it, delete the `unslop-anything` folder from your agent's skills folder (the table above says where), or `/plugin uninstall unslop-anything@unslop-anything` and `codex plugin remove unslop-anything@unslop-anything`. It leaves only `.unslop-anything/` in your project, if you made a chart.
+To remove it, delete the `unslop-anything` folder from your agent's skills folder (the table above says where), or `/plugin uninstall unslop-anything@unslop-anything` and `codex plugin remove unslop-anything@unslop-anything`, or `hermes plugins remove unslop-anything`. None of these removes `.unslop-anything/` from your project. That folder keeps the report each review saves in `.unslop-anything/visits/`, plus your chart and `config.json` if you made them, so delete it yourself if you don't want them.
 
 ## What it won't do
 

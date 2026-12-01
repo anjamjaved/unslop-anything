@@ -1246,6 +1246,28 @@ test("welcome-back catches time-of-day and hello greetings (issue #406)", () => 
   assert.deepStrictEqual(scanSource("<h1>Hello</h1>\n", "a.tsx"), []);
 });
 
+test("welcome-back stays quiet for non-names, self-introductions and log calls (issue #474)", () => {
+  // Issue #474: only the real greeting on line 5 greets a returning user.
+  const src =
+    "<h1>Hello, World!</h1>\n" +
+    "<h2>Hi, I'm Kam</h2>\n" +
+    "<p>Hi, there.</p>\n" +
+    '<script>console.log("Hello, World!");</script>\n' +
+    "<p>Welcome back, Sarah!</p>\n";
+  assert.deepStrictEqual(scanSource(src, "index.html").map((f) => f.rule), ["welcome-back"]);
+  // Each quiet line on its own stays quiet.
+  assert.deepStrictEqual(scanSource("<h1>Hello, World!</h1>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<h2>Hi, I'm Kam</h2>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<h2>Hi, I am Kam</h2>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<p>Hi, there.</p>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<p>Hello, everyone</p>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<p>Welcome back, all</p>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource('console.log("Hello, Sarah!");\n', "a.ts"), []);
+  // Near misses: a real name still fires, with or without an expression.
+  assert.deepStrictEqual(scanSource("<h1>Hello, Sarah!</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  assert.deepStrictEqual(scanSource("<h1>Hi, {name}</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+});
+
 test("XML ignore comments work", () => {
   const src = '<resources>\n  <!-- unslop-anything-ignore template-theme -->\n  <color name="purple_500">#6200EE</color>\n</resources>\n';
   assert.deepStrictEqual(scanSource(src, "colors.xml"), []);
@@ -2921,6 +2943,24 @@ test("sparkle-icon flags the singular and combined icon names", () => {
   assert.deepStrictEqual(rulesFor("<SparkleCounter />\n"), []);
 });
 
+test("sparkle-icon skips auto_fix_* used as a key or a variable name (issue #476)", () => {
+  const lines = (src, file = "config.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+  const src = [
+    "export const config = {",
+    "  auto_fix_off: true,",
+    "  auto_fix_high?: false,",
+    "};",
+    "const auto_fix_normal = 1;",
+    "let auto_fix_off;",
+    'export const icon = <span className="material-icons">auto_fix_high</span>;',
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [7]);
+  assert.deepStrictEqual(lines("final a = Icon(Icons.auto_fix_high);\n", "icon.dart"), [1]);
+  assert.deepStrictEqual(lines('<Icon name="auto_fix_normal" />\n'), [1]);
+  assert.deepStrictEqual(lines("if (mode === auto_fix_off) {}\n"), [1]);
+});
+
 test("sparkle-icon flags Lucide Stars and Wand2 and Material auto_fix_high (issue #408)", () => {
   const lines = (src, file = "Toolbar.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
   const src = [
@@ -3469,6 +3509,27 @@ test("glass-everywhere counts a -webkit-backdrop-filter next to backdrop-filter 
     ".c { backdrop-filter: blur(16px); }",
   ].join("\n");
   assert.deepStrictEqual(scanSource(mixed, "glass.css").map((f) => f.rule), ["glass-everywhere"]);
+});
+
+test("glass-everywhere counts a BackdropFilter and its ImageFilter.blur once (issue #465)", () => {
+  const surface = "BackdropFilter(filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: header),";
+  assert.deepStrictEqual(scanSource([surface, surface].join("\n"), "glass.dart"), []);
+  assert.deepStrictEqual(
+    scanSource([surface, surface, surface].join("\n"), "glass.dart").map((f) => f.rule),
+    ["glass-everywhere"],
+  );
+
+  // Prefixed import, with the filter on its own line.
+  const prefixed = "BackdropFilter(\n  filter: ui.ImageFilter.blur(sigmaX: 10),\n  child: header,\n),";
+  assert.deepStrictEqual(scanSource([prefixed, prefixed].join("\n"), "glass.dart"), []);
+
+  // A blur outside a BackdropFilter's filter is still its own surface.
+  const own = "ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 4), child: photo),";
+  const nested = `BackdropFilter(filter: ImageFilter.blur(sigmaX: 10), child: ${own}),`;
+  assert.deepStrictEqual(
+    scanSource([nested, surface].join("\n"), "glass.dart").map((f) => f.rule),
+    ["glass-everywhere"],
+  );
 });
 
 test("tracked-caps-label catches leading-dot Tailwind tracking and rem letter-spacing", () => {
