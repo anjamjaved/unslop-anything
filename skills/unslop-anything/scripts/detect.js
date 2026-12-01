@@ -1407,8 +1407,24 @@ const rules = [
       // as with mdi. A React import from "ionicons/icons" names the camelCase variants.
       const ionicons = /(?<![\w:-])(\[(?:name|icon)\]|(?:name|icon))(?![\w:-])\s*=\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\{[^{}]*\})/;
       const ioniconsImport = /\bimport\s*\{([^}]*)\}\s*from\s*["']ionicons\/icons["']/;
-      const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b/;
+      const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b|\bWand2(?:Icon)?\b|\bStarsIcon\b|\bLucideStars\b|\bAutoFix(?:High|Normal|Off)(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoFix(?:High|Normal|Off)\b|\bauto_fix_(?:high|normal|off)\b/;
       const hits = [...matches(re, code)].map((m) => m.index);
+      // Lucide's Stars is an alias of Sparkles (#408), but "Stars" is also a plain word and a
+      // common rating component. It counts in a Lucide import, and as a <Stars> tag only in a
+      // file that imports it from Lucide.
+      const lucideImport = /\bimport\s*\{([^}]*)\}\s*from\s*["'](?:lucide-react|lucide-react-native|lucide-vue-next|lucide-svelte|@lucide\/[\w-]+)["']/;
+      let lucideStars = false;
+      for (const m of matches(lucideImport, code)) {
+        let offset = m[0].indexOf("{") + 1;
+        for (const specifier of m[1].split(",")) {
+          if (/^\s*Stars(?:\s+as\s+[\w$]+)?\s*$/.test(specifier)) {
+            hits.push(m.index + offset + specifier.search(/\S/));
+            lucideStars = true;
+          }
+          offset += specifier.length + 1;
+        }
+      }
+      if (lucideStars) for (const m of matches(/<Stars\b/, code)) hits.push(m.index);
       for (const pattern of [mdi, ionicons]) {
         for (const m of matches(pattern, code)) {
           if (pattern === ionicons && !exactIoniconSparkleValue(

@@ -2477,6 +2477,34 @@ test("sparkle-icon flags the singular and combined icon names", () => {
   assert.deepStrictEqual(rulesFor("<SparkleCounter />\n"), []);
 });
 
+test("sparkle-icon flags Lucide Stars and Wand2 and Material auto_fix_high (issue #408)", () => {
+  const lines = (src, file = "Toolbar.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+  const src = [
+    'import { Stars, Wand2 } from "lucide-react";',
+    'import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";',
+    "",
+    "export const A = () => (",
+    "  <>",
+    "    <Stars />",
+    "    <Wand2 />",
+    "    <AutoFixHighIcon />",
+    '    <span className="material-symbols-outlined">auto_fix_high</span>',
+    "  </>",
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [1, 2, 6, 7, 8, 9]);
+  assert.deepStrictEqual(lines('import { Stars } from "lucide-react-native";\n'), [1]);
+  assert.deepStrictEqual(lines('import { Stars as Shine } from "@lucide/svelte";\n'), [1]);
+  assert.deepStrictEqual(lines("<StarsIcon />\n<LucideStars />\n"), [1, 2]);
+  assert.deepStrictEqual(lines("import { MdAutoFixHigh } from \"react-icons/md\";\n"), [1]);
+  assert.deepStrictEqual(lines("<AutoFixNormalOutlined />\n"), [1]);
+  // Stars is a plain word and a common rating component: only Lucide's counts.
+  assert.deepStrictEqual(lines("const stars = 5;\n<p>4 stars</p>\n"), []);
+  assert.deepStrictEqual(lines('import { Stars } from "./Rating";\n<Stars rating={4} />\n'), []);
+  assert.deepStrictEqual(lines("<Stars rating={4} />\n"), []);
+});
+
 test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons", () => {
   const rulesFor = (src) => scanSource(src, "a.html").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor('<ion-icon name="sparkles-outline"></ion-icon>\n'), ["sparkle-icon"]);
