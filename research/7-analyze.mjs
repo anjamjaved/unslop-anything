@@ -19,8 +19,8 @@ import path from "node:path";
 import fs from "node:fs";
 import { SEED, LOW_STARS, MIN_WORDS, WINDOW_MONTHS, GOLD_PER_PLATFORM, GOLD_FOUR_STAR_PER_PLATFORM } from "./config.mjs";
 import { THEME_IDS, DESIGN_THEMES } from "./lib/taxonomy.mjs";
-import { DATA, RESULTS, dataPath, readJson, readJsonlGz, listFiles, writeJson, rng, log } from "./lib/util.mjs";
-import { corpusApps } from "./lib/corpus.mjs";
+import { DATA, RESULTS, dataPath, readJson, readJsonlGz, listFiles, writeJson, writeText, rng, assertKeys, log, isMain } from "./lib/util.mjs";
+import { corpusApps, requireCurrentCorpus } from "./lib/corpus.mjs";
 
 const B = 1000;
 const MIN_APP_REVIEWS = 10;
@@ -143,20 +143,30 @@ function corpusStats() {
   return out;
 }
 
-function readGold() {
-  const sample = new Map(readJsonlGz(dataPath("gold", "sample.jsonl.gz")).map((g) => [g.key, g]));
+export function readGold() {
+  const goldRows = readJsonlGz(dataPath("gold", "sample.jsonl.gz"));
+  assertKeys(goldRows, "gold/sample.jsonl.gz");
+  const sample = new Map(goldRows.map((g) => [g.key, g]));
   const labels = new Map();
   for (const file of listFiles(path.join(DATA, "gold"), ".jsonl")) {
-    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-      if (!line.trim()) continue;
-      const l = JSON.parse(line);
+    const lines = fs.readFileSync(file, "utf8").split("\n");
+    lines.forEach((line, i) => {
+      if (!line.trim()) return;
+      let l;
+      try {
+        l = JSON.parse(line);
+      } catch (err) {
+        throw new Error(`${file} line ${i + 1}: ${err.message}`);
+      }
+      assertKeys([l], `${file} line ${i + 1}`);
       if (sample.has(l.key)) labels.set(l.key, { ...l, themes: (l.themes || []).filter((t) => THEME_IDS.includes(t)) });
-    }
+    });
   }
   return { sample, labels };
 }
 
 async function main() {
+  requireCurrentCorpus({ sample: "4-sample.mjs", rules: "5-rules.mjs" });
   const random = rng(SEED ^ 0xb007);
   const allRules = readJsonlGz(dataPath("rules.jsonl.gz")).filter((r) => r.english);
   const rules = allRules.filter((r) => r.stars <= LOW_STARS);
@@ -167,6 +177,7 @@ async function main() {
   const isFour = (key) => goldSample.get(key).set === "four";
   const goldLabels = new Map([...allGoldLabels].filter(([k]) => !isFour(k)));
   const fourLabels = [...allGoldLabels].filter(([k]) => isFour(k)).map(([, l]) => l);
+  if (!goldLabels.size) throw new Error("no reference labels found in data/gold (labels-NN.jsonl); label the batches in data/gold first");
 
   const result = {
     generatedAt: new Date().toISOString(),
@@ -266,7 +277,7 @@ async function main() {
 
   fs.mkdirSync(RESULTS, { recursive: true });
   writeJson(path.join(RESULTS, "summary.json"), result);
-  fs.writeFileSync(path.join(RESULTS, "summary.md"), markdown(result));
+  writeText(path.join(RESULTS, "summary.md"), markdown(result));
   log(`wrote results/summary.json and results/summary.md (${allRules.length} English reviews by rules, ${allGoldLabels.size} reference labels)`);
 }
 
@@ -339,4 +350,4 @@ function markdown(r) {
   return L.join("\n") + "\n";
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();

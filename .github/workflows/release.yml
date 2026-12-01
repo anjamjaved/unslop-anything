@@ -41,9 +41,40 @@ jobs:
         run: npm install -g npm@latest
 
       - name: Publish to npm
-        run: npm publish --access public
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          case "$version" in
+            *-*)
+              echo "$version is a prerelease, which this workflow does not publish" >&2
+              exit 1;;
+          esac
+          if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+            echo "$name@$version is already on npm"
+            exit 0
+          fi
+          tag=latest
+          lookup="$(mktemp)"
+          if ! current="$(npm view "$name" dist-tags.latest 2>"$lookup")"; then
+            if ! grep -q E404 "$lookup"; then
+              cat "$lookup" >&2
+              echo "Could not read the latest version of $name from npm" >&2
+              exit 1
+            fi
+            current=""
+          fi
+          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" != "$version" ]; then
+            echo "$version is older than latest ($current), publishing it as backport"
+            tag=backport
+          fi
+          npm publish --access public --tag "$tag"
 
       - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
