@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "unslop-anything",
+  "description": "Finds and fixes AI-looking, template-looking, and website-in-a-phone UI in mobile apps, web apps, and websites, checking user friction first.",
+  "author": {
+    "name": "Erkam Yaman",
+    "url": "https://github.com/erkamyaman"
+  },
+  "homepage": "https://github.com/erkamyaman/unslop-anything",
+  "repository": "https://github.com/erkamyaman/unslop-anything",
+  "license": "MIT",
+  "keywords": [
+    "design",
+    "ui",
+    "ux",
+    "mobile",
+    "web",
+    "ai-slop"
+  ]
+}
