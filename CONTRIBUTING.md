@@ -24,8 +24,8 @@ node skills/unslop-anything/scripts/detect.js path/ --json
 For a one-off check of a single snippet, call `scanSource` from a quick
 `node -e`:
 
-```js
-scanSource(code, "file.tsx", { kind: "mobile" })
+```bash
+node -e 'const { scanSource } = require("./skills/unslop-anything/scripts/detect.js"); console.log(scanSource("<p>Oops</p>\n", "a.tsx", { kind: "web" }))'
 ```
 
 ## Anatomy of a rule
@@ -42,7 +42,7 @@ your own scanning.
 ## Fixing a miss or a false positive
 
 1. Add a failing test first, in `test/detect.test.js`, named after the
-   issue — for example `... (issue #123)`.
+   issue, for example `... (issue #123)`.
 2. Put at least one quiet case next to the flagged one: something the
    rule must leave alone.
 3. Keep the regex change small.
@@ -55,8 +55,9 @@ Follow the steps above, and also:
 
 - Add the rule id to `skills/unslop-anything/reference/tells.md`
   (or `web.md` for a web-only rule).
-- Bump the "N detector rules" count in the README — a test checks it,
-  so the number must match the rules in `detect.js`.
+- Bump the "N detector rules" count in the README (a test checks it,
+  so the number must match the rules in `detect.js`), and the number
+  written out in words at the start of "The detector" section.
 
 ## Writing style for messages and fix text
 
