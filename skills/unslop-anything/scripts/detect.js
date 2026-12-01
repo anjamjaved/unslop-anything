@@ -2193,7 +2193,7 @@ function walk(target, opts, out = []) {
 
 const IGNORE_DIRECTIVE_RE = /(?:unslop-anything|unslopovich)-ignore(?:\s+([\w-]+(?:\s*,\s*[\w-]+)*))?/;
 const OWN_COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\{\s*\/\*|\*|<!--|#)/;
-const OPENING_TAG_LINE_RE = /^\s*<([A-Za-z][\w:.-]*)(?=[\s/>]|$)/;
+const OPENING_TAG_LINE_RE = /^\s*<([A-Za-z][\w:.-]*)(?=[\s/<>]|$)/;
 
 function lineMatchesIgnoreDirective(lineText, ruleId) {
   if (!lineText) return false;
@@ -2201,9 +2201,32 @@ function lineMatchesIgnoreDirective(lineText, ruleId) {
   return Boolean(m && (!m[1] || m[1].split(/\s*,\s*/).includes(ruleId)));
 }
 
-// Record [start, end] offsets of opening tags whose immediately preceding
-// line is a comment-only ignore directive, using `tagEnd` so attributes with
-// arrow functions (`=>`) or quoted `>` do not close the tag prematurely.
+function skipTypeArguments(text, at) {
+  if (text[at] !== "<") return at;
+  let depth = 0;
+  let quote = null;
+  for (let i = at; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+    } else if (c === "'" || c === '"' || c === "`") {
+      quote = c;
+    } else if (c === "=" && text[i + 1] === ">") {
+      i++;
+    } else if (c === "<") {
+      depth++;
+    } else if (c === ">") {
+      if (--depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+// Record [start, end) offsets of opening tags whose immediately preceding
+// line is a comment-only ignore directive, using `skipTypeArguments` and
+// `tagEnd` so generic TSX components and arrow functions (`=>`) work and child
+// text matches anchored at the closing `>` remain reportable.
 function collectIgnoredTagRanges(code, lines, starts) {
   const ranges = [];
   for (let i = 1; i < lines.length; i++) {
@@ -2214,9 +2237,13 @@ function collectIgnoredTagRanges(code, lines, starts) {
     if (!tagMatch) continue;
     const openIdx = starts[i] + tagMatch[0].indexOf("<");
     const afterName = starts[i] + tagMatch[0].length;
+    const afterTypeArgs = skipTypeArguments(code, afterName);
+    if (afterTypeArgs === -1 || (afterTypeArgs > afterName && !/^[\s/>]/.test(code.slice(afterTypeArgs)))) {
+      continue;
+    }
     const expressions = [];
-    const closeIdx = tagEnd(code, afterName, (open, close) => expressions.push([open, close]));
-    if (closeIdx !== -1 && !hasUnexpectedOpenAngle(code, afterName, closeIdx, expressions)) {
+    const closeIdx = tagEnd(code, afterTypeArgs, (open, close) => expressions.push([open, close]));
+    if (closeIdx !== -1 && !hasUnexpectedOpenAngle(code, afterTypeArgs, closeIdx, expressions)) {
       ranges.push({ start: openIdx, end: closeIdx, commentLine });
     }
   }
@@ -2233,7 +2260,7 @@ function ignoredByComment(lines, line, ruleId, index = -1, tagRanges = null) {
   }
   if (index >= 0 && tagRanges) {
     for (const range of tagRanges) {
-      if (index >= range.start && index <= range.end && lineMatchesIgnoreDirective(range.commentLine, ruleId)) {
+      if (index >= range.start && index < range.end && lineMatchesIgnoreDirective(range.commentLine, ruleId)) {
         return true;
       }
     }

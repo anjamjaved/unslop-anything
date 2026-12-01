@@ -236,6 +236,34 @@ test("an ignore comment above a multi-line opening tag silences all lines in tha
     scanSource(wrongRuleRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
     [3],
   );
+
+  const genericTsxRepro = [
+    "{/* unslop-anything-ignore slop-gradient */}",
+    "<Panel<Props, (x: string) => boolean>",
+    '  className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "/>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(genericTsxRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient"), []);
+
+  const childTerminatorRepro = [
+    "{/* unslop-anything-ignore vague-button */}",
+    "<button",
+    '  type="button"',
+    ">Submit</button>",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(childTerminatorRepro, "Hero.tsx").filter((f) => f.rule === "vague-button").map((f) => f.line),
+    [4],
+  );
+
+  const labelAttrRepro = [
+    "{/* unslop-anything-ignore vague-button */}",
+    "<ActionButton",
+    '  type="button"',
+    '  label="Submit"',
+    "/>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(labelAttrRepro, "Hero.tsx").filter((f) => f.rule === "vague-button"), []);
 });
 
 test("oops-error ignores log calls and thrown errors", () => {
