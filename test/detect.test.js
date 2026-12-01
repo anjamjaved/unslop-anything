@@ -4162,6 +4162,11 @@ test("default-font flags Inter as the only font on a website", () => {
   assert.deepStrictEqual(linesFor('const s = { fontFamily: "Inter, sans-serif" };\n', "a.tsx"), [1]);
   assert.deepStrictEqual(linesFor("const s = { fontFamily: ['Inter var', 'sans-serif'] };\n", "theme.js"), [1]);
   assert.deepStrictEqual(linesFor('<style>\n  body { font-family: "Inter"; }\n</style>\n', "App.vue"), [2]);
+  // An inline style ends at its attribute's quote, not in the HTML after it.
+  assert.deepStrictEqual(linesFor('<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">\n<p style="font-family: Inter">Hello</p>\n', "index.html"), [1]);
+  assert.deepStrictEqual(linesFor("<p style='font-family: \"Inter\", sans-serif'>Hello</p>\n", "index.html"), [1]);
+  // A --font-family custom property does not load or apply a font.
+  assert.deepStrictEqual(linesFor(":root { --font-family: Fraunces; }\nbody { font-family: Inter; }\n", "a.css"), [2]);
   // Once per file, on the first match.
   assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter');\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: Inter; }\n", "a.css"), [1]);
 });

@@ -1186,7 +1186,11 @@ const rules = [
           for (const name of f[1].split(/\||%7C/i)) add(name.split(":")[0].replace(/\+|%20/g, " "), m.index);
         }
       }
-      for (const m of matches(/\bfont-family\s*:\s*([^;{}\n]*)/, code)) add(m[1].replace(/!important\s*$/, "").split(",")[0], m.index);
+      // The first family only: a quoted name, or plain text up to a comma or
+      // the end of the declaration. Quotes and < > also end it, so an inline
+      // style="font-family: Inter" stops at its own closing quote. --font-family
+      // is a custom property, not a declaration.
+      for (const m of matches(/(?<![\w-])font-family\s*:\s*("[^"\n]*"|'[^'\n]*'|[^,;{}"'<>\n]*)/, code)) add(m[1].replace(/!important\s*$/, ""), m.index);
       for (const m of matches(/\bfontFamily\s*:\s*\[?\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)/, code)) add((m[1] ?? m[2] ?? m[3]).split(",")[0], m.index);
       return inter.length && !others.size ? [Math.min(...inter)] : [];
     },
