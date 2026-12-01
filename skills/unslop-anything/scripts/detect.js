@@ -1791,20 +1791,40 @@ const rules = [
       // hit itself when it is not inside a tag (a class string in cn() or CSS).
       // Tags are read front to back and each one is skipped whole, so a `<`
       // inside an attribute expression (a <b ? ...) never starts a tag.
+      // JSX passed in an expression (content={<><motion.section ... /></>})
+      // is read the same way, inside that expression only. There a tag must
+      // follow an operator, a bracket or `return`, never a value, so a
+      // comparison stays a comparison.
       const tags = [];
-      for (let from = 0; ; ) {
+      const collect = (lo, to, inExpression) => {
+        let from = lo;
         const t = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
-        t.lastIndex = from;
-        const m = t.exec(code);
-        if (!m) break;
-        const end = tagEnd(code, m.index + m[0].length);
-        tags.push([m.index, end === -1 ? code.length : end]);
-        if (end === -1) break;
-        from = end + 1;
-      }
+        while (from < to) {
+          t.lastIndex = from;
+          const m = t.exec(code);
+          if (!m || m.index >= to) break;
+          if (inExpression && !/(?:^|[({[,?:=&|>!]|\breturn)\s*$/.test(code.slice(lo, m.index))) {
+            from = m.index + 1;
+            continue;
+          }
+          const expressions = [];
+          const end = tagEnd(code, m.index + m[0].length, (a, b) => expressions.push([a, b]));
+          if (inExpression && (end === -1 || end >= to)) {
+            from = m.index + 1;
+            continue;
+          }
+          tags.push([m.index, end === -1 ? code.length : end]);
+          for (const [a, b] of expressions) collect(a, b, true);
+          if (end === -1) break;
+          from = end + 1;
+        }
+      };
+      collect(0, code.length, false);
+      // The innermost tag wins, so a section passed in a prop is its own element.
       const element = (i) => {
-        const tag = tags.find(([a, b]) => i >= a && i <= b);
-        return tag ? tag[0] : i;
+        let start = -1;
+        for (const [a, b] of tags) if (i >= a && i <= b && a > start) start = a;
+        return start === -1 ? i : start;
       };
       const add = (i) => {
         if (!inPresence(i)) hits.add(element(i));
@@ -1849,7 +1869,7 @@ const rules = [
         if (props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y))) add(m.index);
       }
       // AOS: data-aos="fade-*" or data-aos="slide-*".
-      for (const m of matches(/\bdata-aos\s*=\s*\{?\s*["'`](?:fade|slide)-[\w-]*["'`]/, code)) add(m.index);
+      for (const m of matches(/(?<![\w-])data-aos\s*=\s*\{?\s*["'`](?:fade|slide)-[\w-]*["'`]/, code)) add(m.index);
       // tailwindcss-animate / tw-animate-css: animate-in with fade-in and
       // slide-in-from-* in one class string. Only unprefixed classes count,
       // so data-[state=open]:animate-in on dialog and menu parts stays quiet.

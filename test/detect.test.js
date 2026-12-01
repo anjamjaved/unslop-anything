@@ -4274,3 +4274,31 @@ test("entrance-everywhere keys each hit to the tag it sits in, past a < in an at
   // A third element reaches the threshold.
   assert.deepStrictEqual(entrances(compare + '\n<section data-aos="fade-up">c</section>', "a.tsx"), [1]);
 });
+
+test("entrance-everywhere counts sections passed as JSX in a prop", () => {
+  const entrances = (src, file) => scanSource(src, file).filter((f) => f.rule === "entrance-everywhere").map((f) => f.line);
+  const panel = [
+    "<Panel content={<>",
+    "  <motion.section initial={{ opacity: 0, y: 20 }}>a</motion.section>",
+    "  <motion.section initial={{ opacity: 0, y: 20 }}>b</motion.section>",
+    "  <motion.section initial={{ opacity: 0, y: 20 }}>c</motion.section>",
+    "</>} />",
+  ].join("\n");
+  assert.deepStrictEqual(entrances(panel, "a.tsx"), [2]);
+  // Two sections in the prop are still two.
+  assert.deepStrictEqual(entrances(panel.split("\n").filter((_, i) => i !== 3).join("\n"), "a.tsx"), []);
+  // A comparison in the prop is not a tag: the element keeps both its hits.
+  const compare = [
+    '<motion.section hidden={a <b && <Icon />} initial={{ opacity: 0, y: 20 }} data-aos="fade-up">a</motion.section>',
+    '<motion.section hidden={count <limit ? 1 : 0} initial={{ opacity: 0, y: 20 }} data-aos="fade-up">b</motion.section>',
+  ].join("\n");
+  assert.deepStrictEqual(entrances(compare, "a.tsx"), []);
+});
+
+test("entrance-everywhere reads data-aos as a whole attribute name", () => {
+  const entrances = (src, file) => scanSource(src, file).filter((f) => f.rule === "entrance-everywhere").map((f) => f.line);
+  const custom = Array(3).fill('<section data-custom-data-aos="fade-up">a</section>').join("\n");
+  assert.deepStrictEqual(entrances(custom, "index.html"), []);
+  const real = Array(3).fill('<section class="x" data-aos="fade-up">a</section>').join("\n");
+  assert.deepStrictEqual(entrances(real, "index.html"), [1]);
+});
