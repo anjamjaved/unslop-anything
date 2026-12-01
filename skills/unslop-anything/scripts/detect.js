@@ -2248,9 +2248,9 @@ function globToRegExp(glob) {
       i++;
       if (glob[i + 1] === "/") {
         i++;
-        re += startsSegment ? "(?:.*/)?" : ".*/";
+        re += startsSegment ? "(?:[\\s\\S]*/)?" : "[\\s\\S]*/";
       } else {
-        re += ".*";
+        re += "[\\s\\S]*";
       }
     } else if (c === "*") {
       re += "[^/]*";

@@ -1092,6 +1092,32 @@ test("ignorePaths supports globs and preserves plain substring matches", () => {
   }
 });
 
+test("ignorePaths ** globs match directory names with Unicode line separators", () => {
+  const os = require("os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-"));
+  const write = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  };
+  const configPath = path.join(root, ".unslop-anything", "config.json");
+  const slop = 'const a = "Oops";\n';
+  write("src/part\u2028name/Old.ts", slop);
+  write("src/part\u2029name/Keep.ts", slop);
+  write("Top.ts", slop);
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  try {
+    fs.writeFileSync(configPath, JSON.stringify({ ignorePaths: ["src/**/Old.ts"] }));
+    let findings = scan([root]).findings.map((f) => path.basename(f.file)).sort();
+    assert.deepStrictEqual(findings, ["Keep.ts", "Top.ts"]);
+
+    fs.writeFileSync(configPath, JSON.stringify({ ignorePaths: ["src/**"] }));
+    findings = scan([root]).findings.map((f) => path.basename(f.file)).sort();
+    assert.deepStrictEqual(findings, ["Top.ts"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 function detectWithConfig(config) {
   const fs = require("fs");
   const os = require("os");
