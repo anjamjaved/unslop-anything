@@ -2568,7 +2568,7 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
 
   // A quote written directly after a keyword (return'é') opens a string
   // literal, so later literals are still scanned and trailing comments blanked.
-  for (const literal of ["return'é'", "return'e'", "return's'"]) {
+  for (const literal of ["return'é'", "return'e'", "return's'", "return's value'", "return's can\\'t value'"]) {
     const keywordLiteral = `function label(){${literal};}\nconst icon = <Image systemName="wand.and.stars" />;\n`;
     assert.deepStrictEqual(
       scanSource(keywordLiteral, "Hero.tsx").map((f) => [f.line, f.rule]),
@@ -2579,9 +2579,17 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
     assert.deepStrictEqual(scanSource(keywordComment, "Hero.tsx"), [], literal);
   }
 
-  // Prose that ends in a keyword stays prose: contractions, and apostrophes
-  // with no closing quote on the same line.
-  for (const prose of ["someone else's café", "the default's fine", "case'in sonucu", "return'ün değeri"]) {
+  // Prose that ends in a keyword stays prose: contractions (also when another
+  // contraction follows on the same line), and apostrophes with no closing
+  // quote on the same line.
+  for (const prose of [
+    "someone else's café",
+    "someone else's café isn't open",
+    "the default's fine",
+    "the do's and don'ts",
+    "case'in sonucu",
+    "return'ün değeri",
+  ]) {
     const keywordProse = [
       "export const Screen = () => (",
       "  <>",
