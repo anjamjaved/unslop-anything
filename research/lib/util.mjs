@@ -4,11 +4,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const DATA = process.env.UNSLOP_DATA || path.join(ROOT, "data");
-export const RESULTS = path.join(ROOT, "results");
+export const RESULTS = process.env.UNSLOP_RESULTS || path.join(ROOT, "results");
 
 export function dataPath(...parts) {
   const p = path.join(DATA, ...parts);
@@ -17,6 +18,27 @@ export function dataPath(...parts) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function isMain(metaUrl) {
+  try {
+    return metaUrl === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+export function reviewKey(prefix, reviewId) {
+  return `${prefix}_${createHash("sha1").update(String(reviewId)).digest("hex").slice(0, 20)}`;
+}
+
+const KEY_FORMAT = /^(s|[gf][ap])_[0-9a-f]{20}$/;
+
+export function assertKeys(rows, file) {
+  const bad = rows.find((r) => !KEY_FORMAT.test(String(r.key)));
+  if (bad) {
+    throw new Error(`${file}: label key "${bad.key}" is not a current key (keys now come from the review id). Labels made under the old numbering cannot be matched to reviews: run 4-sample.mjs again and label again.`);
+  }
+}
 
 // mulberry32: small, fast, seeded PRNG so every sample is reproducible.
 export function rng(seed) {
@@ -46,11 +68,15 @@ export function hash(s) {
   return h >>> 0;
 }
 
-export function writeJson(file, value) {
+export function writeText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n");
+  fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, file);
+}
+
+export function writeJson(file, value) {
+  writeText(file, JSON.stringify(value, null, 2) + "\n");
 }
 
 export function readJson(file, fallback) {
@@ -98,11 +124,12 @@ export async function getJson(url, { tries = 5, minDelay = 0 } = {}) {
       continue;
     }
     if (res.ok) {
-      const text = await res.text();
       try {
-        return JSON.parse(text);
-      } catch {
-        return null;
+        return JSON.parse(await res.text());
+      } catch (err) {
+        if (attempt + 1 >= tries) throw new Error(`unreadable response for ${url}: ${err.message}`);
+        await sleep(1500 * 2 ** attempt);
+        continue;
       }
     }
     if (res.status === 400 || res.status === 404) return null;
