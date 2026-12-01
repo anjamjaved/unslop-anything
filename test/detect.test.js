@@ -4140,3 +4140,52 @@ test("status-dot reads effective declarations within one CSS rule", () => {
   assert.strictEqual(dots("<span style='color:red; width:6px; height:6px; border-radius:50%'></span>", "a.html"), 1);
   assert.strictEqual(dots(`<div style="color:red; width:8px;"></div>\n<span style='color:red; width:8px; height:8px;'></span>\n<span style='color:red; border-radius:50%;'></span>`, "a.html"), 0);
 });
+
+test("default-font flags Inter as the only font on a website", () => {
+  const linesFor = (src, file) => scanSource(src, file).filter((f) => f.rule === "default-font").map((f) => f.line);
+  // The two files from the issue.
+  assert.deepStrictEqual(linesFor('import { Inter } from "next/font/google";\nconst inter = Inter({ subsets: ["latin"] });\n', "app/layout.tsx"), [1]);
+  assert.deepStrictEqual(linesFor("body { font-family: 'Inter', sans-serif; }\n", "globals.css"), [1]);
+  // next/font/google, multi-line and aliased.
+  assert.deepStrictEqual(linesFor('import {\n  Inter as Sans,\n} from "next/font/google";\n', "layout.tsx"), [1]);
+  // @fontsource packages.
+  assert.deepStrictEqual(linesFor('import "@fontsource/inter";\n', "main.ts"), [1]);
+  assert.deepStrictEqual(linesFor('import "@fontsource-variable/inter";\n', "main.ts"), [1]);
+  assert.deepStrictEqual(linesFor('import "@fontsource/inter/400.css";\n', "main.ts"), [1]);
+  // Google Fonts URLs in a <link> and a CSS @import.
+  assert.deepStrictEqual(linesFor('<head>\n  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&amp;display=swap" rel="stylesheet">\n</head>\n', "index.html"), [2]);
+  assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter&display=swap');\n", "app.css"), [1]);
+  assert.deepStrictEqual(linesFor('<link href="https://fonts.googleapis.com/css?family=Inter:400,700" rel="stylesheet">\n', "index.html"), [1]);
+  // font-family / fontFamily whose first family is Inter or Inter var.
+  assert.deepStrictEqual(linesFor("html { font-family: Inter, system-ui, sans-serif; }\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor('html { font-family: "Inter var", sans-serif; }\n', "a.scss"), [1]);
+  assert.deepStrictEqual(linesFor('const s = { fontFamily: "Inter, sans-serif" };\n', "a.tsx"), [1]);
+  assert.deepStrictEqual(linesFor("const s = { fontFamily: ['Inter var', 'sans-serif'] };\n", "theme.js"), [1]);
+  assert.deepStrictEqual(linesFor('<style>\n  body { font-family: "Inter"; }\n</style>\n', "App.vue"), [2]);
+  // Once per file, on the first match.
+  assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter');\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: Inter; }\n", "a.css"), [1]);
+});
+
+test("default-font stays quiet on pairings, lookalikes and native code", () => {
+  const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "default-font");
+  // Inter next to a second family is a real pairing.
+  assert.deepStrictEqual(rulesFor('import { Inter, Fraunces } from "next/font/google";\nconst inter = Inter({ subsets: ["latin"] });\n', "layout.tsx"), []);
+  assert.deepStrictEqual(rulesFor('import { Inter } from "next/font/google";\nimport localFont from "next/font/local";\n', "layout.tsx"), []);
+  assert.deepStrictEqual(rulesFor('import "@fontsource/inter";\nimport "@fontsource/fraunces";\n', "main.ts"), []);
+  assert.deepStrictEqual(rulesFor('<link href="https://fonts.googleapis.com/css2?family=Inter&amp;family=Fraunces:wght@600&amp;display=swap" rel="stylesheet">\n', "index.html"), []);
+  assert.deepStrictEqual(rulesFor('<link href="https://fonts.googleapis.com/css?family=Inter|Fraunces" rel="stylesheet">\n', "index.html"), []);
+  assert.deepStrictEqual(rulesFor("body { font-family: Inter, sans-serif; }\nh1 { font-family: 'Fraunces', serif; }\n", "a.css"), []);
+  // Generic and system families are not a second family.
+  assert.deepStrictEqual(rulesFor("body { font-family: Inter, sans-serif; }\ncode { font-family: monospace; }\n.x { font-family: inherit; }\n", "a.css").length, 1);
+  // Inter Tight is a different family, and Inter later in the stack is not first.
+  assert.deepStrictEqual(rulesFor('import { Inter_Tight } from "next/font/google";\n', "layout.tsx"), []);
+  assert.deepStrictEqual(rulesFor('import "@fontsource/inter-tight";\n', "main.ts"), []);
+  assert.deepStrictEqual(rulesFor("@import url('https://fonts.googleapis.com/css2?family=Inter+Tight');\n", "a.css"), []);
+  assert.deepStrictEqual(rulesFor("body { font-family: 'Interstate', sans-serif; }\n", "a.css"), []);
+  assert.deepStrictEqual(rulesFor("body { font-family: system-ui, Inter, sans-serif; }\n", "a.css"), []);
+  // Commented out.
+  assert.deepStrictEqual(rulesFor("/* body { font-family: Inter; } */\n", "a.css"), []);
+  // Native stacks are not checked.
+  assert.deepStrictEqual(rulesFor("Text('Hi', style: GoogleFonts.inter());\nfinal t = TextStyle(fontFamily: 'Inter');\n", "home.dart"), []);
+  assert.deepStrictEqual(rulesFor('Text("Hi").font(.custom("Inter", size: 17))\n', "a.swift"), []);
+});

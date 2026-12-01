@@ -83,7 +83,7 @@ The look that replaced the purple one. It reads as tasteful and calm, and it is 
 - Large empty margins presented as calm, so the content a user came for gets less of the screen than the chrome
 - Gray secondary text under every title, repeating it in other words
 - A stat row of three numbers at the top of every main screen
-- One font size and weight doing every job, or a web font replacing good system type for no brand reason
+- One font size and weight doing every job, or a web font replacing good system type for no brand reason, most often Inter loaded as the only font [`default-font`]
 - Identical spacing everywhere, so nothing is grouped
 - Centered text where a left-aligned list would read faster
 - Low-contrast gray text on tinted backgrounds
