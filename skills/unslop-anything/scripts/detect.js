@@ -458,10 +458,23 @@ function tagEnd(text, from, onExpression) {
   return end === -1 ? text.indexOf(">", from) : end;
 }
 
+// An element whose class string makes it a card: Bootstrap's "card", or Tailwind's
+// rounded + border (or ring-1) + shadow (or bg-card). Variants such as hover: are ignored.
+function isClassCard(_name, attributes) {
+  const m = /(?<![\w-])(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(["'`])([^"'`]*)\3\s*\})/.exec(attributes);
+  if (!m) return false;
+  const classes = (m[1] ?? m[2] ?? m[4]).split(/\s+/).filter((c) => c && !c.includes(":"));
+  if (classes.includes("card")) return true;
+  return classes.some((c) => /^rounded(?:-|$)/.test(c))
+    && classes.some((c) => c === "border" || c === "ring-1")
+    && classes.some((c) => c === "bg-card" || (/^shadow(?:-|$)/.test(c) && c !== "shadow-none"));
+}
+
 // Find a nested element while skipping attribute values and stopping at the
 // outer element's matching close tag.
+// tagNames may also be a function (name, attributes) => boolean, to match on a class.
 function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.length, inExpression = false) {
-  const expected = new Set(tagNames);
+  const expected = typeof tagNames === "function" ? null : new Set(tagNames);
   const anyTag = /^<(\/?)\s*([A-Za-z][\w:.-]*)(?=[\s/>])/;
   let depth = 1;
   let offset = from;
@@ -500,7 +513,7 @@ function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.lengt
     const closing = tag[1] === "/";
     const name = tag[2];
     const selfClosing = /\/\s*$/.test(text.slice(start + tag[0].length, end));
-    if (!closing && expected.has(name)) return true;
+    if (!closing && (expected ? expected.has(name) : tagNames(name, text.slice(start + tag[0].length, end)))) return true;
     if (name === outerTag) {
       if (closing && --depth === 0) return false;
       if (!closing && !selfClosing) depth++;
@@ -1333,6 +1346,15 @@ const rules = [
           const tag = m[1];
           const innerTags = tag === "t-card" || tag === "TCard" ? ["t-card", "TCard"] : [tag];
           if (containsNestedTag(code, end + 1, tag, innerTags)) hits.push(m.index);
+        }
+        // Plain HTML and Tailwind write the card as a class (#414): Bootstrap's card, or
+        // rounded + border/ring-1 + shadow/bg-card, the soft bordered box of tells.md section 6.
+        for (const m of matches(/<([A-Za-z][\w:.-]*)(?=\s)/, code)) {
+          const end = tagEnd(code, m.index + m[0].length);
+          if (end === -1) continue;
+          const attributes = code.slice(m.index + m[0].length, end);
+          if (/\/\s*$/.test(attributes) || !isClassCard(m[1], attributes)) continue;
+          if (containsNestedTag(code, end + 1, m[1], isClassCard)) hits.push(m.index);
         }
       } else {
         // Flutter's Material 3 named constructors Card.filled( and Card.outlined( are cards too (#356).

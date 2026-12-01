@@ -1538,6 +1538,29 @@ test("focus-removed flags outline-width: 0 and outlineWidth: 0 (issue #263)", ()
   assert.deepStrictEqual(lines("input:focus { outline-width: 0; } input:focus-visible { outline: 2px solid blue; }\n", "field.css"), []);
 });
 
+test("nested-cards flags Bootstrap .card and Tailwind card classes nested in each other (issue #414)", () => {
+  const lines = (src, file = "index.html") => scanSource(src, file).filter((f) => f.rule === "nested-cards").map((f) => f.line);
+  const repro = [
+    '<div class="card">',
+    '  <div class="card-body">',
+    '    <div class="card"><div class="card-body">inner</div></div>',
+    "  </div>",
+    "</div>",
+    '<div class="rounded-xl border bg-white p-6 shadow-sm">',
+    '  <div class="rounded-lg border bg-white p-4 shadow-sm">inner</div>',
+    "</div>",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(repro), [1, 6]);
+  // One card with its parts, and two sibling cards, stay quiet.
+  assert.deepStrictEqual(lines('<div class="card">\n  <div class="card-header">Plan</div>\n  <div class="card-body">Pro</div>\n</div>\n'), []);
+  assert.deepStrictEqual(lines('<div class="rounded-xl border p-6 shadow-sm">a</div>\n<div class="rounded-xl border p-6 shadow-sm">b</div>\n'), []);
+  // A rounded box with a border but no shadow is not a card.
+  assert.deepStrictEqual(lines('<div class="rounded-xl border p-6 shadow-sm">\n  <div class="rounded-md border p-2">tag</div>\n</div>\n'), []);
+  // JSX className and shadcn's bg-card count too.
+  assert.deepStrictEqual(lines('export const A = () => (\n  <div className="rounded-lg ring-1 bg-card">\n    <section className="rounded-md border shadow">x</section>\n  </div>\n);\n', "A.tsx"), [2]);
+});
+
 test("nested-cards flags PascalCase kit cards like IonCard, VCard, QCard and ElCard (issue #245)", () => {
   const lines = (src, file = "Plans.tsx") => scanSource(src, file).filter((f) => f.rule === "nested-cards").map((f) => f.line);
   const repro = [
