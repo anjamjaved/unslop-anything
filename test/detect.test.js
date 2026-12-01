@@ -1299,6 +1299,22 @@ test("img-no-alt flags TDesign <t-image> and <TImage> without alt, and ignores <
   assert.deepStrictEqual(rulesFor('<template>\n  <t-image-viewer :images="imgs" />\n  <TImageViewer :images="imgs" />\n</template>\n'), []);
 });
 
+test("img-no-alt ignores role=presentation and role=none", () => {
+  const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
+  assert.deepStrictEqual(rulesFor('<img src="b.png" role="presentation" />\n'), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"c.png\" role='none' />\n"), []);
+  assert.deepStrictEqual(rulesFor('<img src="d.png" role={"presentation"} />\n'), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"e.png\" role={'none'} />\n"), []);
+  assert.deepStrictEqual(rulesFor('<img src="f.png" role="PRESENTATION" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<img src="g.png" data-role="presentation" />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<img src="h.png" role="button" />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<img src="i.png" />\n'), ["img-no-alt"]);
+  // Only a static role string counts. Dynamic bindings and a role word inside
+  // another attribute's value still need alt text.
+  assert.deepStrictEqual(rulesFor('<img src="j.png" role={isDecorative ? "none" : "img"} />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor("<img src=\"k.png\" title='role=\"presentation\"' />\n"), ["img-no-alt"]);
+});
+
 test("clickable-div flags a href-less anchor with onClick", () => {
   const findingsFor = (src) => scanSource(src, "a.tsx");
   const src = [

@@ -1873,7 +1873,16 @@ const rules = [
         const hasAlt = /[\s:\[.]alt\]?\s*=|\{\s*alt\s*\}|\{\s*\.\.\./.test(stripped)
           || (stack === "web" && /\bv-bind\s*=\s*(?:"[^"]*\{\s*[^"]*\balt\s*(?::|[,}])[^"]*"|'[^']*\{\s*[^']*\balt\s*(?::|[,}])[^']*')/.test(tag))
           || (stack === "web" && /\s:?alt(?=[\s/>]|$)/.test(stripped));
-        if (!hasAlt) hits.push(m.index);
+        // role="presentation" or role="none" is explicitly decorative. The
+        // leading whitespace keeps data-role and role inside another attribute
+        // value from counting; the value must be a static string (#399).
+        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i.exec(tag);
+        const decorative =
+          roleAttr &&
+          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["']\s*(?:presentation|none)\s*["']\s*\})\s*$/i.test(
+            roleAttr[1],
+          );
+        if (!hasAlt && !decorative) hits.push(m.index);
       }
       return hits;
     },
