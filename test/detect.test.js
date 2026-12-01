@@ -4261,3 +4261,16 @@ test("entrance-everywhere flags the same entrance on three or more blocks", () =
   ].join("\n");
   assert.deepStrictEqual(entrances(once, "a.tsx"), []);
 });
+
+test("entrance-everywhere keys each hit to the tag it sits in, past a < in an attribute", () => {
+  const entrances = (src, file) => scanSource(src, file).filter((f) => f.rule === "entrance-everywhere").map((f) => f.line);
+  // A comparison inside an attribute expression is not a tag, so the Motion
+  // initial and the data-aos on one element still count once: two elements, quiet.
+  const compare = [
+    '<motion.section hidden={count <limit ? 1 : 0} initial={{ opacity: 0, y: 20 }} data-aos="fade-up">a</motion.section>',
+    '<motion.section initial={{ opacity: 0, y: 20 }} hidden={a <b} data-aos="fade-up">b</motion.section>',
+  ].join("\n");
+  assert.deepStrictEqual(entrances(compare, "a.tsx"), []);
+  // A third element reaches the threshold.
+  assert.deepStrictEqual(entrances(compare + '\n<section data-aos="fade-up">c</section>', "a.tsx"), [1]);
+});

@@ -1789,11 +1789,22 @@ const rules = [
       const inPresence = (i) => presence.some(([a, b]) => i > a && i < b);
       // The element a hit belongs to: the start of the tag it sits in, or the
       // hit itself when it is not inside a tag (a class string in cn() or CSS).
+      // Tags are read front to back and each one is skipped whole, so a `<`
+      // inside an attribute expression (a <b ? ...) never starts a tag.
+      const tags = [];
+      for (let from = 0; ; ) {
+        const t = /<[A-Za-z][\w:.-]*(?=[\s/>])/g;
+        t.lastIndex = from;
+        const m = t.exec(code);
+        if (!m) break;
+        const end = tagEnd(code, m.index + m[0].length);
+        tags.push([m.index, end === -1 ? code.length : end]);
+        if (end === -1) break;
+        from = end + 1;
+      }
       const element = (i) => {
-        const t = code.lastIndexOf("<", i);
-        if (t === -1 || !/^<[A-Za-z]/.test(code.slice(t, t + 2))) return i;
-        const end = tagEnd(code, t + 1);
-        return end === -1 || end > i ? t : i;
+        const tag = tags.find(([a, b]) => i >= a && i <= b);
+        return tag ? tag[0] : i;
       };
       const add = (i) => {
         if (!inPresence(i)) hits.add(element(i));
