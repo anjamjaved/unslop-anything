@@ -37,7 +37,8 @@ const SKIP_DIRS = new Set([
   "www", ".unslop-anything", ".unslopovich", "Carthage", ".build", "generated", "__generated__",
 ]);
 
-const TEST_FILE = /(^|[./_-])(test|tests|spec|stories|story|preview|previews|fixture|fixtures|mock|mocks)\.[a-z]+$|Tests?\.(swift|kt)$|_test\.dart$|PreviewParameterProvider\.kt$|Previews?\.(swift|kt)$/i;
+const TEST_FILE = /(^|[./_-])(test|tests|spec|stories|story|preview|previews|fixture|fixtures|mock|mocks)\.[a-z]+$|_test\.dart$|PreviewParameterProvider\.kt$/i;
+const TEST_FILE_NATIVE = /(?:Tests?|Previews)\.(?:swift|kt)$/;
 const TEST_DIR = /^(?:__tests__|__mocks__|__fixtures__|test|tests|testing|fixtures|mocks|androidTest|testDebug|UITests|e2e)$/;
 
 const SEVERITY_RANK = { critical: 0, noticeable: 1, minor: 2 };
@@ -90,7 +91,8 @@ function hexColors(snippet, stack) {
 function cssFunctionColors(snippet) {
   const out = [];
   const num = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+))";
-  const re = new RegExp(`\\b(rgba?|hsla?)\\(\\s*${num}(%|deg|grad|rad|turn)?\\s*[,\\s_]\\s*${num}(%)?\\s*[,\\s_]\\s*${num}(%)?`, "gi");
+  const sep = "(?:\\s+|\\s*[,_]\\s*)";
+  const re = new RegExp(`\\b(rgba?|hsla?)\\(\\s*${num}(%|deg|grad|rad|turn)?${sep}${num}(%)?${sep}${num}(%)?`, "gi");
   const hex2 = (v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0");
   let m;
   while ((m = re.exec(snippet))) {
@@ -122,7 +124,8 @@ function cssFunctionColors(snippet) {
   // white; C, a and b may be percents of 0.4; negative C is 0; `none` is 0. A
   // color with a chroma under 0.04 is a near-gray and is skipped.
   const okNum = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?|none)";
-  const okRe = new RegExp(`\\b(oklch|oklab)\\(\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%)?\\s*[\\s_]\\s*${okNum}(%|deg|grad|rad|turn)?`, "gi");
+  const okSep = "(?:\\s+|\\s*_\\s*)";
+  const okRe = new RegExp(`\\b(oklch|oklab)\\(\\s*${okNum}(%)?${okSep}${okNum}(%)?${okSep}${okNum}(%|deg|grad|rad|turn)?`, "gi");
   const value = (v) => (v.toLowerCase() === "none" ? 0 : parseFloat(v));
   const gamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255;
   while ((m = okRe.exec(snippet))) {
@@ -167,7 +170,9 @@ function flutterColors(snippet) {
   let m;
   while ((m = re.exec(snippet))) {
     const open = m.index + m[0].length - 1;
-    const close = closeOf(snippet, open) - 1;
+    const end = closeIndex(snippet.slice(0, open + 500), open);
+    if (end < 0) continue;
+    const close = end - 1;
     // Split on top-level commas only: the opacity may be a call of its own.
     const args = [];
     let depth = 0;
@@ -257,12 +262,23 @@ function blankComments(text, stack) {
   const blank = (from, to) => {
     for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
   };
-  if (stack === "xml" || stack === "web") {
-    const re = /<!--[\s\S]*?-->/g;
-    let m;
-    while ((m = re.exec(text))) blank(m.index, m.index + m[0].length);
-    if (stack === "xml") return out.join("");
+  if (stack === "xml") {
+    for (let i = text.indexOf("<!--"); i !== -1; ) {
+      const close = text.indexOf("-->", i + 4);
+      if (close === -1) break;
+      blank(i, close + 3);
+      i = text.indexOf("<!--", close + 3);
+    }
+    return out.join("");
   }
+  let htmlCommentOpen = stack === "web";
+  const web = htmlCommentOpen;
+  const frontmatter = web ? /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text) : null;
+  const frontmatterEnd = frontmatter ? frontmatter[0].length : 0;
+  let rawTag = false;
+  let inRaw = false;
+  let inTag = false;
+  let braces = 0;
   let i = 0;
   let quote = null;
   while (i < text.length) {
@@ -274,9 +290,18 @@ function blankComments(text, stack) {
       i++;
       continue;
     }
+    if (htmlCommentOpen && c === "<" && text.startsWith("<!--", i)) {
+      const close = text.indexOf("-->", i + 4);
+      if (close === -1) htmlCommentOpen = false;
+      else {
+        blank(i, close + 3);
+        i = close + 3;
+        continue;
+      }
+    }
     if (c === "/" && next === "/") {
       // Skip URLs such as https:// outside quotes.
-      if (text[i - 1] === ":") { i++; continue; }
+      if (text[i - 1] === ":") { i += 2; continue; }
       const end = text.indexOf("\n", i);
       const stop = end === -1 ? text.length : end;
       blank(i, stop);
@@ -300,11 +325,37 @@ function blankComments(text, stack) {
       let hashes = 0;
       while (text[i - 1 - hashes] === "#") hashes++;
       if (hashes > 0) {
-        const closing = '"' + "#".repeat(hashes);
+        const closing = (text.startsWith('"""', i) ? '"""' : '"') + "#".repeat(hashes);
         const end = text.indexOf(closing, i + 1);
         i = end === -1 ? text.length : end + closing.length;
         continue;
       }
+    }
+    if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && text.startsWith('"""', i)) || (c === "'" && stack === "dart" && text.startsWith("'''", i))) {
+      i = skipTripleQuoted(text, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(text, i)));
+      continue;
+    }
+    if (web && i >= frontmatterEnd) {
+      if (inRaw) {
+        if (c === "<" && /^<\/(?:script|style)\b/i.test(text.slice(i, i + 9))) inRaw = false;
+      } else if (c === "{") braces++;
+      else if (c === "}" && braces > 0) braces--;
+      else if (braces === 0) {
+        if (!inTag && c === "<" && /[A-Za-z]/.test(next || "")) {
+          inTag = true;
+          rawTag = /^<(?:script|style)\b/i.test(text.slice(i, i + 8));
+        } else if (inTag && c === ">") {
+          inTag = false;
+          inRaw = rawTag && text[i - 1] !== "/";
+        }
+      }
+      if (c === "`" && !inRaw && !inTag && braces === 0) { i++; continue; }
+    }
+    if (stack === "dart" && dartRawQuote(text, i)) {
+      let k = i + 1;
+      while (k < text.length && text[k] !== c && text[k] !== "\n") k++;
+      i = text[k] === c ? k + 1 : k;
+      continue;
     }
     if (c === '"' || c === "`" || (c === "'" && stack !== "swift")) {
       // An apostrophe between letters is prose (JSX text such as Don't), not a string.
@@ -316,16 +367,29 @@ function blankComments(text, stack) {
   return out.join("");
 }
 
+const TRIPLE_QUOTE_STACKS = new Set(["swift", "kotlin", "dart"]);
+
+function dartRawQuote(text, i) {
+  return (text[i] === "'" || text[i] === '"') && text[i - 1] === "r" && !/[\w$]/.test(text[i - 2] || "");
+}
+
+function skipTripleQuoted(text, i, raw) {
+  const closer = text.slice(i, i + 3);
+  for (let k = i + 3; k < text.length; k++) {
+    if (!raw && text[k] === "\\") k++;
+    else if (text.startsWith(closer, k)) return k + 3;
+  }
+  return text.length;
+}
+
 // Collect string literal contents with their starting offsets. This is used by
 // rules that care about a whole literal rather than text inside it. It keeps
 // JSX prose apostrophes, Swift interpolation and Swift raw strings from being
 // mistaken for ordinary quote delimiters.
 function stringLiterals(code, stack) {
   const literals = [];
-  const proseApostrophe = (i) =>
-    code[i] === "'" && /[A-Za-z]/.test(code[i - 1] || "") && /[A-Za-z]/.test(code[i + 1] || "");
   const quoteStart = (i) =>
-    !proseApostrophe(i) && (code[i] === '"' || code[i] === "'" || code[i] === "`");
+    (stack === "dart" && dartRawQuote(code, i)) || (!proseApostrophe(code, i) && (code[i] === '"' || code[i] === "'" || code[i] === "`"));
 
   const rawHashes = (i) => {
     if (stack !== "swift" || code[i] !== '"') return 0;
@@ -334,72 +398,72 @@ function stringLiterals(code, stack) {
     return count;
   };
 
-  // `i` points at the backslash in a Swift \(...) interpolation. Nested
-  // literals are collected here so the outer literal can resume after the
-  // matching parenthesis instead of closing at the nested quote.
-  const scanInterpolation = (i) => {
-    let depth = 0;
-    let j = i + 2;
-    while (j < code.length) {
-      if (code[j] === "\\" && code[j + 1] === "(") {
-        j = scanInterpolation(j);
-        continue;
-      }
-      if (quoteStart(j)) {
-        j = readLiteral(j);
-        continue;
-      }
-      if (code[j] === "(") depth++;
-      else if (code[j] === ")") {
-        if (depth === 0) return j + 1;
-        depth--;
-      }
-      j++;
-    }
-    return j;
+  const isTriple = (i) =>
+    TRIPLE_QUOTE_STACKS.has(stack) && (code[i] === '"' || (code[i] === "'" && stack === "dart")) && code.startsWith(code[i].repeat(3), i);
+
+  const openLiteral = (i) => {
+    const quote = code[i];
+    const hashes = rawHashes(i);
+    const triple = isTriple(i);
+    const delimiter = triple ? quote.repeat(3) : quote;
+    return {
+      start: i,
+      from: i + delimiter.length,
+      closer: delimiter + "#".repeat(hashes),
+      escapes: hashes === 0 && !(triple && stack === "kotlin") && !(stack === "dart" && dartRawQuote(code, i)),
+      interpolates: stack === "swift" && quote === '"' && hashes === 0,
+      lineBound: !triple && hashes === 0 && quote !== "`",
+    };
   };
 
-  function readLiteral(start) {
-    const quote = code[start];
-    const hashes = rawHashes(start);
-    const from = start + 1;
-    let j = from;
-    while (j < code.length) {
-      const c = code[j];
-      if (hashes > 0) {
-        // In a raw string, quotes are literal and backslashes do not escape.
-        // Only the closing quote followed by the same number of # ends it.
-        if (c === '"' && code.slice(j + 1, j + 1 + hashes) === "#".repeat(hashes)) {
-          literals.push({ start, contents: code.slice(from, j) });
-          return j + 1 + hashes;
+  const frames = [];
+  let i = 0;
+  while (i < code.length) {
+    const top = frames[frames.length - 1];
+    const c = code[i];
+    if (!top) {
+      if (quoteStart(i)) {
+        frames.push(openLiteral(i));
+        i = frames[frames.length - 1].from;
+      } else {
+        i++;
+      }
+    } else if (top.closer === undefined) {
+      if (c === "\\" && code[i + 1] === "(") {
+        frames.push({ depth: 0 });
+        i += 2;
+      } else if (quoteStart(i)) {
+        frames.push(openLiteral(i));
+        i = frames[frames.length - 1].from;
+      } else {
+        if (c === "(") top.depth++;
+        else if (c === ")") {
+          if (top.depth === 0) frames.pop();
+          else top.depth--;
         }
-        j++;
-        continue;
+        i++;
       }
-      if (c === "\\") {
-        if (quote === '"' && code[j + 1] === "(") {
-          j = scanInterpolation(j);
-        } else {
-          j += 2;
-        }
-        continue;
+    } else if (top.escapes && c === "\\") {
+      if (top.interpolates && code[i + 1] === "(") {
+        frames.push({ depth: 0 });
+        i += 2;
+      } else {
+        i += 2;
       }
-      if (c === quote) {
-        literals.push({ start, contents: code.slice(from, j) });
-        return j + 1;
-      }
-      j++;
-    }
-    literals.push({ start, contents: code.slice(from, j) });
-    return j;
-  }
-
-  for (let i = 0; i < code.length; ) {
-    if (quoteStart(i)) {
-      i = readLiteral(i);
+    } else if (code.startsWith(top.closer, i)) {
+      literals.push({ start: top.start, from: top.from, contents: code.slice(top.from, i), closed: true });
+      frames.pop();
+      i += top.closer.length;
+    } else if (top.lineBound && c === "\n") {
+      literals.push({ start: top.start, from: top.from, contents: code.slice(top.from, i) });
+      frames.pop();
     } else {
       i++;
     }
+  }
+  while (frames.length) {
+    const frame = frames.pop();
+    if (frame.closer !== undefined) literals.push({ start: frame.start, from: frame.from, contents: code.slice(frame.from) });
   }
   return literals;
 }
@@ -409,10 +473,16 @@ function stringLiterals(code, stack) {
 function isRegexStart(text, i) {
   let j = i - 1;
   while (j >= 0 && (text[j] === " " || text[j] === "\t")) j--;
-  if (j < 0 || text[j] === "\n") return true;
+  if (j < 0 || text[j] === "\n") return text[i + 1] !== ">";
   // Not after <, > or }: those are JSX closing tags and text such as {a}/{b}.
+  if ((text[j] === "+" || text[j] === "-") && text[j - 1] === text[j]) return false;
   if ("(,=:[!&|?{;+-*%~^".includes(text[j])) return true;
-  return /\b(?:return|typeof|case|do|else|in|of|void|yield|await)$/.test(text.slice(Math.max(0, j - 6), j + 1));
+  const tail = text.slice(Math.max(0, j - 6), j + 1);
+  if (/\b(?:return|typeof|case|do|else|in|void|yield|await)$/.test(tail)) return true;
+  if (!/(?<![\w$.])of$/.test(tail)) return false;
+  let k = j - 2;
+  while (k >= 0 && (text[k] === " " || text[k] === "\t" || text[k] === "\n")) k--;
+  return k >= 0 && /[\w$)\]}]/.test(text[k]);
 }
 
 // Index just past a regex literal starting at i (flags included). Stops at
@@ -451,6 +521,10 @@ function lineAt(starts, index) {
   return lo + 1;
 }
 
+function proseApostrophe(text, i) {
+  return text[i] === "'" && /[A-Za-z]/.test(text[i - 1] || "") && /[A-Za-z]/.test(text[i + 1] || "");
+}
+
 // Index of the ">" that closes the tag, skipping any "{...}" attribute expression so an arrow
 // function (=>) or a comparison inside it does not end the tag early. -1 when nothing closes it.
 function tagEnd(text, from, onExpression) {
@@ -460,11 +534,13 @@ function tagEnd(text, from, onExpression) {
 
 // Find a nested element while skipping attribute values and stopping at the
 // outer element's matching close tag.
-function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.length, inExpression = false) {
+function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.length, inExpression = false, nesting = 0) {
+  if (nesting > 200) return false;
   const expected = new Set(tagNames);
   const anyTag = /^<(\/?)\s*([A-Za-z][\w:.-]*)(?=[\s/>])/;
   let depth = 1;
   let offset = from;
+  let budget = 4 * (rangeEnd - from) + 10000;
   while (offset < rangeEnd) {
     if (inExpression) {
       const skipped = skipExpressionLiteral(text, offset, rangeEnd);
@@ -483,6 +559,8 @@ function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.lengt
     }
     const expressions = [];
     const end = tagEnd(text, start + tag[0].length, (open, close) => expressions.push([open, close]));
+    budget -= (end === -1 ? text.length : end) - start;
+    if (budget < 0) return false;
     if (end === -1 || end >= rangeEnd) {
       offset = start + 1;
       continue;
@@ -495,7 +573,7 @@ function containsNestedTag(text, from, outerTag, tagNames, rangeEnd = text.lengt
       continue;
     }
     for (const [open, close] of expressions) {
-      if (containsNestedTag(text, open, outerTag, tagNames, close, true)) return true;
+      if (containsNestedTag(text, open, outerTag, tagNames, close, true, nesting + 1)) return true;
     }
     const closing = tag[1] === "/";
     const name = tag[2];
@@ -532,7 +610,7 @@ function hasUnexpectedOpenAngle(text, from, to, expressions) {
 
 function skipExpressionLiteral(text, at, end) {
   const c = text[at];
-  if (c === "'" || c === '"' || c === "`") {
+  if ((c === "'" || c === '"' || c === "`") && !proseApostrophe(text, at)) {
     for (let i = at + 1; i < end; i++) {
       if (text[i] === "\\") i++;
       else if (text[i] === c) return i + 1;
@@ -564,7 +642,7 @@ function walkTag(text, from, own, onExpression) {
     if (quote) {
       if (c === "\\" && depth > 0) i++;
       else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'" || (depth > 0 && c === "`")) quote = c;
+    } else if ((c === '"' || c === "'" || (depth > 0 && c === "`")) && !(depth > 0 && proseApostrophe(text, i))) quote = c;
     else if (c === "/" && depth > 0 && regexInExpression(text, i)) i = skipRegex(text, i) - 1;
     else if (c === "{") {
       if (depth === 0) expressionStart = i + 1;
@@ -612,7 +690,7 @@ function isOwnTagAttribute(text, from, index) {
       else if (c === quote) quote = null;
     } else if (c === "/" && depth > 0 && regexInExpression(text, i)) {
       i = skipRegex(text, i) - 1;
-    } else if (c === '"' || c === "'" || (depth > 0 && c === "`")) quote = c;
+    } else if ((c === '"' || c === "'" || (depth > 0 && c === "`")) && !(depth > 0 && proseApostrophe(text, i))) quote = c;
     else if (c === "{") depth++;
     else if (c === "}" && depth > 0) depth--;
   }
@@ -623,10 +701,13 @@ function containingTagName(text, index) {
   const starts = /<([A-Za-z][\w:.-]*)(?=[\s/>])/g;
   let owner = null;
   let match;
+  let budget = 4 * index + 10000;
   while ((match = starts.exec(text)) && match.index < index) {
     const from = match.index + match[0].length;
     const expressions = [];
     const end = walkTag(text, from, undefined, (open, close) => expressions.push([open, close]));
+    budget -= (end === -1 ? text.length : end) - from;
+    if (budget < 0) break;
     if (end <= index || end === -1) continue;
     if (!isOwnTagAttribute(text, from, index)) continue;
     if (hasUnexpectedOpenAngle(text, from, end, expressions)) continue;
@@ -674,9 +755,10 @@ function isTextBrush(code, index) {
 
 // True when the match at `index` sits inside a log call (console.*,
 // logger.*, Log.*, print, debugPrint, NSLog) or a `throw new ...(...)`
-// that is still open on the same line. Log calls and thrown errors never
+// that is still open there: on the same line, or opened on a line above
+// (`logger.error(\n  'Oops'\n)`). Log calls and thrown errors never
 // reach the user, so their messages stay quiet — but a call that already
-// closed on the line does not hide visible copy after it:
+// closed does not hide visible copy after it:
 // `console.error(err); return <p>Oops!</p>;` still flags. Parens inside
 // string literals do not close the call, so a message such as
 // `console.error("a)b", "Oops")` stays quiet.
@@ -689,7 +771,27 @@ function insideLogCall(code, index) {
     const open = m.index + m[0].lastIndexOf("(");
     if (callStillOpen(before, open)) return true;
   }
-  return false;
+  return logCallOpenAbove(code, lineStart, index);
+}
+
+function logCallOpenAbove(code, lineStart, index) {
+  let start = lineStart;
+  for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
+  start = Math.max(start, index - 4000);
+  const calls = /(?:\b(?:console|logger|log|Log)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+new\s+\w+)\s*$/;
+  const open = [];
+  let quote = null;
+  for (let i = start; i < index; i++) {
+    const c = code[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) quote = c;
+    else if (c === "/" && isRegexStart(code, i)) i = skipRegex(code, i) - 1;
+    else if (c === "(") open.push(i < lineStart && calls.test(code.slice(Math.max(start, i - 60), i)));
+    else if (c === ")") open.pop();
+  }
+  return open.includes(true);
 }
 
 // True when the `(` at `open` has no matching `)` before the end of `text`:
@@ -708,6 +810,10 @@ function callStillOpen(text, open) {
       }
       continue;
     }
+    if (c === "/" && isRegexStart(text, i)) {
+      i = skipRegex(text, i) - 1;
+      continue;
+    }
     if (c === "(") depth++;
     else if (c === ")") {
       depth--;
@@ -718,42 +824,42 @@ function callStillOpen(text, open) {
 }
 
 // Index just past the bracket that closes the one at `open`.
-function closeOf(text, open) {
+function closeIndex(text, open, regexes = false) {
   const pairs = { "(": ")", "{": "}", "[": "]" };
   const opener = text[open];
   const closer = pairs[opener];
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === opener) depth++;
-    else if (text[i] === closer) {
-      depth--;
-      if (depth === 0) return i + 1;
-    }
-  }
-  return text.length;
-}
-
-// Like closeOf() for "(", but a parenthesis inside a quoted string does not count, so
-// cn("before:content-['(']", ...) still ends at its own closing parenthesis.
-function callEnd(text, open) {
   let depth = 0;
   let quote = null;
   for (let i = open; i < text.length; i++) {
     const c = text[i];
     if (quote) {
       if (c === "\\") i++;
-      else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'" || c === "`") quote = c;
-    else if (c === "(") depth++;
-    else if (c === ")" && --depth === 0) return i + 1;
+      else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(text, i)) quote = c;
+    else if (regexes && c === "/" && isRegexStart(text, i)) i = skipRegex(text, i) - 1;
+    else if (c === opener) depth++;
+    else if (c === closer && --depth === 0) return i + 1;
   }
-  return text.length;
+  return -1;
+}
+
+function closeOf(text, open) {
+  const end = closeIndex(text, open);
+  return end < 0 ? text.length : end;
+}
+
+function callEnd(text, open, from = open) {
+  const end = closeIndex(text, open, true);
+  if (end >= 0) return end;
+  const eol = text.indexOf("\n", from);
+  return eol < 0 ? text.length : eol;
 }
 
 // The part of `rest` (the text after a gradient's constructor) during which
 // `variable` still holds that gradient: up to the end of the enclosing block,
 // or up to the variable's next assignment. A declaration of the same name in a
-// nested block (a helper's own `const g`) shadows it and does not end it.
+// nested block (a helper's own `const g`) or a parameter of that name (`g => ...`)
+// shadows it and does not end it; the shadowed text is blanked.
 function bindingRegion(rest, variable) {
   let depth = 0;
   let blockEnd = rest.length;
@@ -762,22 +868,92 @@ function bindingRegion(rest, variable) {
     else if (rest[i] === "}" && --depth < 0) { blockEnd = i; break; }
   }
   const region = rest.slice(0, blockEnd);
-  const write = new RegExp(`(?<![\\w$.])(?:(?:const|let|var|val)\\s+)?${variable}\\s*=(?!=)`);
-  for (const m of matches(write, region)) {
-    const declaredInNestedBlock =
-      /^(?:const|let|var|val)\s/.test(m[0]) && blockDepth(region, m.index) > 0;
-    if (!declaredInNestedBlock) return region.slice(0, m.index);
+  const closeAt = new Map();
+  const open = [];
+  for (let i = 0; i < region.length; i++) {
+    if (region[i] === "{") open.push(i);
+    else if (region[i] === "}") closeAt.set(open.pop(), i);
   }
-  return region;
+  const blockEndOf = (brace) => closeAt.get(brace) ?? region.length;
+
+  const events = [];
+  const write = new RegExp(`(?<![\\w$.])(?:(const|let|var|val)\\s+)?${variable}\\s*=(?![=>])`, "g");
+  for (const m of matches(write, region)) {
+    events.push({ index: m.index, declares: Boolean(m[1]), shadows: null });
+  }
+  const bodyEnd = (from) => {
+    let body = from;
+    while (/\s/.test(region[body] ?? "")) body++;
+    return region[body] === "{" ? blockEndOf(body) : expressionEnd(region, body);
+  };
+  const arrow = new RegExp(`(?<![\\w$.])${variable}\\s*=>`, "g");
+  for (const m of matches(arrow, region)) {
+    events.push({ index: m.index, shadows: () => bodyEnd(m.index + m[0].length) });
+  }
+  const arrowParams = /\(([^()]*)\)\s*(?::[^=;{}()]+)?=>/g;
+  for (const m of matches(arrowParams, region)) {
+    if (declaresParameter(m[1], variable)) events.push({ index: m.index, shadows: () => bodyEnd(m.index + m[0].length) });
+  }
+  const functionParams = /\b(?:function\b\s*[\w$]*|fun\s+[\w$.]+|func\s+[\w$]+)\s*(?:<[^>()]*>)?\s*\(([^()]*)\)/g;
+  for (const m of matches(functionParams, region)) {
+    if (!declaresParameter(m[1], variable)) continue;
+    const body = /^[^;{}=()]*\{/.exec(region.slice(m.index + m[0].length));
+    if (body) events.push({ index: m.index, shadows: () => blockEndOf(m.index + m[0].length + body[0].length - 1) });
+  }
+  const lambdaParams = new RegExp(`\\{\\s*(?:[\\w$]+\\s*,\\s*)*(?<![\\w$.])${variable}\\s*(?:,\\s*[\\w$]+\\s*)*(?:->|\\bin\\b)`, "g");
+  for (const m of matches(lambdaParams, region)) {
+    events.push({ index: m.index, shadows: () => blockEndOf(m.index) });
+  }
+  events.sort((a, b) => a.index - b.index);
+
+  const enclosing = [];
+  let scanned = 0;
+  let shadowedUntil = 0;
+  let end = region.length;
+  const shadowed = [];
+  for (const event of events) {
+    if (event.index < shadowedUntil) continue;
+    for (; scanned < event.index; scanned++) {
+      if (region[scanned] === "{") enclosing.push(scanned);
+      else if (region[scanned] === "}") enclosing.pop();
+    }
+    let shadowEnd;
+    if (event.shadows) shadowEnd = event.shadows();
+    else if (enclosing.length === 0 || !event.declares) { end = event.index; break; }
+    else shadowEnd = blockEndOf(enclosing[enclosing.length - 1]);
+    shadowed.push([event.index, shadowEnd]);
+    shadowedUntil = Math.max(shadowedUntil, shadowEnd);
+  }
+  if (shadowed.length === 0) return region.slice(0, end);
+  const chars = region.slice(0, end).split("");
+  for (const [from, to] of shadowed) {
+    for (let i = from; i < Math.min(to, end); i++) if (chars[i] !== "\n") chars[i] = " ";
+  }
+  return chars.join("");
 }
 
-function blockDepth(text, index) {
+function declaresParameter(params, variable) {
+  const name = new RegExp(`(?<![\\w$])${variable}\\??$`);
+  return params.split(",").some((part) => name.test(part.replace(/=[\s\S]*$/, "").replace(/:[\s\S]*$/, "").trim()));
+}
+
+function expressionEnd(text, from) {
   let depth = 0;
-  for (let i = 0; i < index; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}") depth--;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) {
+      if (depth === 0) return i;
+      depth--;
+    } else if (depth === 0 && (c === "," || c === ";" || (c === "\n" && !continuesLine(text, i)))) return i;
   }
-  return depth;
+  return text.length;
+}
+
+function continuesLine(text, newline) {
+  const before = text.slice(Math.max(0, newline - 80), newline).trimEnd();
+  if (/(?:&&|\|\||\?\?|[?:+\-*\/%=])$/.test(before)) return true;
+  return /^\s*(?:[?:.]|&&|\|\||[+\-*\/%]\s)/.test(text.slice(newline + 1, newline + 80));
 }
 
 const COLOR_SIGN =/#[0-9a-fA-F]{3,8}\b|0x[0-9a-fA-F]{6,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(|\bColors?\.\w|\.(?:purple|indigo|pink|blue|red|green|orange|yellow|white|black|gray|grey)\b/;
@@ -935,7 +1111,8 @@ function isBackgroundSafeArea(code, index) {
   }
   // 2) Walk backwards through the receiver's modifier chain to its root view.
   let i = index - 1;
-  while (i >= 0) {
+  let links = 0;
+  while (i >= 0 && links++ < 64) {
     while (i >= 0 && /[\s?!]/.test(code[i])) i--;
     if (i < 0) return false;
     if (code[i] === ")") {
@@ -1068,15 +1245,105 @@ function glowLayers(list, stack) {
 function isGlowValue(value, stack) {
   if (!value) return false;
   if (/black|gray|grey|shadow|\.primary\b|label|0x[0-9a-f]{2}000000|#000(?:000)?(?:[0-9a-f]{2})?\b|#000[0-9a-f]\b|rgba?\([\s_]*0(?:[\s_]*,[\s_]*|[\s_]+)0(?:[\s_]*,[\s_]*|[\s_]+)0/i.test(value)) return false;
-  const named = /(?:\.|Colors\.|Color\.|\b)(purple|deepPurple|indigo|violet|pink|magenta|fuchsia|blue|cyan|teal|mint|sky|accentColor|accent)\b/i.test(value);
+  const named = /(?:\.|Colors\.|Color\.|\b)(?:system)?(purple|deepPurple|indigo|violet|pink|magenta|fuchsia|blue|cyan|teal|mint|sky|accentColor|accent)\b/i.test(value.replace(/\b(?:red|green|blue|alpha)\s*[:=]/g, ""));
   const hex = hexColors(value, stack).some(isSaturated);
-  const rgbRe = /rgba?\([\s_]*(\d+)(?:[\s_]*,[\s_]*|[\s_]+)(\d+)(?:[\s_]*,[\s_]*|[\s_]+)(\d+)/g;
+  const rgbRe = /rgba?\([\s_]*(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)/g;
   let rgbSat = false;
   let rgb;
   while ((rgb = rgbRe.exec(value))) {
-    if (Math.max(+rgb[1], +rgb[2], +rgb[3]) - Math.min(+rgb[1], +rgb[2], +rgb[3]) > 60) { rgbSat = true; break; }
+    const channels = [[rgb[1], rgb[2]], [rgb[3], rgb[4]], [rgb[5], rgb[6]]].map(([n, pct]) => (pct ? +n * 2.55 : +n));
+    if (Math.max(...channels) - Math.min(...channels) > 60) { rgbSat = true; break; }
   }
-  return named || hex || rgbSat;
+  const spaces = [
+    ...cssFunctionColors(value.replace(/\brgba?\([^)]*\)/gi, "")),
+    ...swiftRgbColors(value.replace(/\bUIColor\(/g, "Color(")),
+    ...composeColors(value),
+    ...flutterColors(value),
+  ].some(isSaturated);
+  return named || hex || rgbSat || spaces;
+}
+
+const SCAN_BUDGET = 10_000_000;
+
+function budgetedTagEnd(code, from, budget) {
+  const end = walkTag(code, from);
+  budget.spent += (end === -1 ? code.length : end) - from;
+  return end === -1 ? code.indexOf(">", from) : end;
+}
+
+function ownScrollViewMaps(code, from, budget) {
+  const tag = /(?<![\w.])<(?:Animated\.)?ScrollView\b|<\/(?:Animated\.)?ScrollView>/g;
+  tag.lastIndex = from;
+  let depth = 1;
+  let skipDepth = 0;
+  let ownFrom = from;
+  let mapped = false;
+  let m;
+  while ((m = tag.exec(code))) {
+    if (m[0][1] === "/") {
+      if (skipDepth === depth) {
+        skipDepth = 0;
+        ownFrom = m.index + m[0].length;
+      } else if (depth === 1) {
+        budget.spent += m.index - from;
+        return mapped || /\.map\(/.test(code.slice(ownFrom, m.index));
+      }
+      depth--;
+      continue;
+    }
+    const end = budgetedTagEnd(code, m.index + m[0].length, budget);
+    if (end === -1) continue;
+    if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
+    depth++;
+    if (skipDepth === 0 && /\bhorizontal\b(?!\s*=\s*\{\s*false\s*\})/.test(code.slice(m.index, end + 1))) {
+      if (/\.map\(/.test(code.slice(ownFrom, m.index))) mapped = true;
+      skipDepth = depth;
+    }
+  }
+  budget.spent += code.length - from;
+  return false;
+}
+
+function hasHorizontalArg(call) {
+  let depth = 0;
+  let at = 0;
+  for (const m of matches(/\bscrollDirection\s*:\s*Axis\.horizontal\b/, call)) {
+    for (; at < m.index; at++) {
+      if ("([{".includes(call[at])) depth++;
+      else if (")]}".includes(call[at])) depth--;
+    }
+    if (depth === 1) return true;
+  }
+  return false;
+}
+
+function projectRelative(file) {
+  const absolute = path.resolve(file);
+  for (let dir = path.dirname(absolute); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, "package.json"))) return path.relative(dir, absolute);
+    if (path.dirname(dir) === dir) return file;
+  }
+}
+
+function maskStrings(code, stack) {
+  if (stack === "js" || stack === "web") {
+    return code.replace(/(\{\s*)(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)(?=\s*\})/g, (m, open) => open + m.slice(open.length).replace(/[^\n]/g, " "));
+  }
+  return blankLiterals(code, stack);
+}
+
+function blankLiterals(code, stack, closedOnly = false) {
+  const masked = code.split("");
+  for (const literal of stringLiterals(code, stack)) {
+    if (closedOnly && !literal.closed) continue;
+    for (let i = literal.from; i < literal.from + literal.contents.length; i++) if (masked[i] !== "\n") masked[i] = " ";
+  }
+  return masked.join("");
+}
+
+function ownerTagName(code, index) {
+  const from = Math.max(0, index - 2000);
+  return containingTagName(code.slice(from, index + 4000), index - from);
 }
 
 const rules = [
@@ -1088,23 +1355,28 @@ const rules = [
     message: "Purple, indigo, or pink gradient: the default AI palette.",
     fix: "Use a flat surface from the theme. Keep a gradient only if it comes from the brand (logo, icon) and record that as a Keep line under Brand in .unslop-anything/chart.md.",
     find({ code, stack, file }) {
-      if (/icon|logo|brand/i.test(path.basename(file))) return [];
+      const stem = path.basename(file).replace(/\.[^.]+$/, "");
+      const lastWord = stem.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[^A-Za-z\d]+/).filter(Boolean).pop();
+      if (/^(?:icons?|logos?|brands?)$/i.test(lastWord || "")) return [];
       const hits = [];
+      let spent = 0;
       for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|AngularGradient|ConicGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|<gradient\b)/, code)) {
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/^\s*(?:import|export\s+\{|from)\b/.test(code.slice(lineStart, m.index))) continue;
         // Only the gradient's own stops count, not whatever follows it.
         const stops = gradientScope(code, m.index, m[0]);
+        spent += stops.length;
+        if (spent > SCAN_BUDGET) break;
         if ([...hexColors(stops, stack), ...cssFunctionColors(stops), ...flutterColors(stops), ...swiftRgbColors(stops), ...composeColors(stops)].some(isSlopHue) || SLOP_COLOR_NAME.test(stops)) hits.push(m.index);
       }
-      // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500
-      for (const m of matches(/["'`][^"'`\n]*\bbg-(?:gradient|linear|radial|conic)-[^"'`\n]*["'`]/, code)) {
+      // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500, and v4's bare bg-radial / bg-conic.
+      for (const m of matches(/["'`][^"'`\n]*\bbg-(?:(?:gradient|linear)-|(?:radial|conic)(?=[-/!\s"'`]))[^"'`\n]*["'`]/, code)) {
         // The stops may sit in another string of the same cn(...) / clsx(...) call.
         let scope = m[0];
         const from = Math.max(0, m.index - 400);
         for (const c of matches(/\b(?:cn|cx|clsx|classnames|classNames|twMerge|twJoin)\s*\(/, code.slice(from, m.index))) {
           const open = from + c.index + c[0].length - 1;
-          const close = callEnd(code, open);
+          const close = callEnd(code, open, m.index + m[0].length);
           // The outermost call that holds the string: a nested clsx(...) keeps the outer stops.
           if (close > m.index) {
             scope = code.slice(open, close);
@@ -1167,7 +1439,7 @@ const rules = [
       const hits = [];
       // text-shadow is layered like box-shadow (#200); textShadowColor is React
       // Native's text glow (#201); a filter drop-shadow() is one shadow (#199).
-      for (const m of matches(/\.shadow\(\s*color:\s*([^,)]+)|(?:shadowColor|textShadowColor)\s*[:=]\s*["']?([^"',;\n}]+)|(?:ambientColor|spotColor)\s*=\s*([^,)\n]+)|\b(?:BoxShadow|Shadow)\(\s*color:\s*([^,)\n]+)|(?:box|text)-shadow:\s*([^;\n]+)|\bshadow-((?:purple|violet|indigo|pink|fuchsia|blue|cyan|teal|sky)-\d{2,3})\b|\bshadow-\[([^\]\n]+)\]|\bdrop-shadow\(((?:[^()\n]|\([^()\n]*\))*)\)|\b(?:box|text)Shadow\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)/, code)) {
+      for (const m of matches(/\.shadow\(\s*color:\s*((?:[^,()]|\((?:[^()]|\([^()]*\))*\))+)|(?:shadowColor|textShadowColor)\s*[:=]\s*["']?((?:[^"',;\n}()]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:ambientColor|spotColor)\s*=\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|\b(?:BoxShadow|Shadow)\(\s*color:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:box|text)-shadow:\s*((?:[^;\n]|(?<=,[ \t\r]*)\n)+)|\bshadow-((?:purple|violet|indigo|pink|fuchsia|blue|cyan|teal|sky)-\d{2,3})\b|\bshadow-\[([^\]\n]+)\]|\bdrop-shadow\(((?:[^()\n]|\([^()\n]*\))*)\)|\b(?:box|text)Shadow\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)/, code)) {
         const raw = m.slice(1).find(Boolean) || "";
         const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
@@ -1249,15 +1521,11 @@ const rules = [
             if (to === -1 || to < index) return null;
             return { text: code.slice(a + 7, to), key: "s" + a };
           }
-          let depth = 0, close = -1;
-          for (let i = open; i < code.length; i++) {
-            if (code[i] === "{") depth++;
-            else if (code[i] === "}") { depth--; if (depth === 0) { close = i; break; } }
-          }
-          let text = code.slice(open + 1, close === -1 ? code.length : close);
-          const nested = text.indexOf("{");
-          if (nested !== -1) text = text.slice(0, nested);
-          return { text, key: "b" + open };
+          const key = "b" + open;
+          if (seen.has(key)) return { key };
+          let stop = open + 1;
+          while (stop < code.length && code[stop] !== "{" && code[stop] !== "}") stop++;
+          return { text: code.slice(open + 1, stop), key };
         };
         const round = (d, w) => {
           if (!d) return false;
@@ -1284,7 +1552,7 @@ const rules = [
           const w = measure(effective(r.text, "width"));
           if (!small(w)) continue;
           if (measure(effective(r.text, "height")) !== w) continue;
-          if (round(effective(r.text, "border-radius"), w)) hits.push(m.index);
+          if (round(effective(r.text, "border-radius"), w)) hits.push(m.index + m[0].search(/width/i));
         }
       }
       if (stack === "swift") {
@@ -1316,8 +1584,10 @@ const rules = [
     stacks: ["js", "kotlin", "dart", "web"],
     message: "A card inside a card.",
     fix: "Keep one container level. Group inner content with spacing, a divider, or a list section instead.",
-    find({ code, stack }) {
+    find({ code: source, stack }) {
       const hits = [];
+      const budget = { spent: 0 };
+      const code = maskStrings(source, stack);
       if (stack === "js" || stack === "web") {
         // Vuetify's v-card, Angular Material's mat-card, Quasar's q-card and Element Plus's el-card nest like ion-card (#202, #228).
         // Naive UI's n-card and Ant Design Vue's a-card nest like ion-card too (#266).
@@ -1327,7 +1597,8 @@ const rules = [
         // TDesign's t-card / TCard nest the same way (#343).
         // Chakra UI v3's Card.Root is the card itself; its Card.Header/Body/Footer parts are not (#305).
         for (const m of matches(/<(Card\.Root|Card|IonCard|ion-card|VCard|v-card|mat-card|QCard|q-card|ElCard|el-card|NCard|n-card|ACard|a-card|p-card|nz-card|sl-card|TCard|t-card)(?=[\s/>])/, code)) {
-          const end = tagEnd(code, m.index + m[0].length);
+          if (budget.spent > SCAN_BUDGET) break;
+          const end = budgetedTagEnd(code, m.index + m[0].length, budget);
           if (end === -1) continue;
           if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
           const tag = m[1];
@@ -1338,10 +1609,12 @@ const rules = [
         // Flutter's Material 3 named constructors Card.filled( and Card.outlined( are cards too (#356).
         const card = /\b(?:Elevated|Outlined|Filled)?Card(?:\.(?:filled|outlined))?\s*[({]/;
         for (const m of matches(card, code)) {
+          if (budget.spent > SCAN_BUDGET) break;
           const open = m.index + m[0].length - 1;
           let end = closeOf(code, open);
           const lambda = /^\s*\{/.exec(code.slice(end));
           if (code[open] === "(" && lambda) end = closeOf(code, end + lambda[0].length - 1);
+          budget.spent += end - open;
           if (card.test(code.slice(open + 1, end - 1))) hits.push(m.index);
         }
       }
@@ -1370,10 +1643,11 @@ const rules = [
       // standard one, so the pair counts once in either order. A lone
       // prefixed declaration still counts.
       const surfaces = all.filter((m) => {
+        if (/supports-\[$|@supports\b[^{};]*$/.test(code.slice(Math.max(0, m.index - 300), m.index))) return false;
         if (code.slice(m.index - 8, m.index) === "-webkit-") {
-          return !/(?<!-webkit-)backdrop-filter\s*:(?!\s*none\b)[^{}]*$/.test(code.slice(0, m.index - 8));
+          return !/(?<!-webkit-)backdrop-filter\s*:(?!\s*none\b)[^{}<]*$/.test(code.slice(0, m.index - 8));
         }
-        return !/-webkit-backdrop-filter\s*:(?!\s*none\b)[^{}]*$/.test(code.slice(0, m.index));
+        return !/-webkit-backdrop-filter\s*:(?!\s*none\b)[^{}<]*$/.test(code.slice(0, m.index));
       });
       return surfaces.length >= 3 ? [surfaces[0].index] : [];
     },
@@ -1409,6 +1683,7 @@ const rules = [
       const ioniconsImport = /\bimport\s*\{([^}]*)\}\s*from\s*["']ionicons\/icons["']/;
       const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b/;
       const hits = [...matches(re, code)].map((m) => m.index);
+      let owners = 0;
       for (const pattern of [mdi, ionicons]) {
         for (const m of matches(pattern, code)) {
           if (pattern === ionicons && !exactIoniconSparkleValue(
@@ -1416,8 +1691,9 @@ const rules = [
           )) continue;
           if (pattern === mdi ? m[1] === "name" : pattern === ionicons) {
             // `name` and Ionicons attributes only count on icon components.
+            if (pattern === ionicons && ++owners > 100) continue;
             const tagName = pattern === ionicons
-              ? containingTagName(code, m.index)
+              ? ownerTagName(code, m.index)
               : [...code.slice(Math.max(0, m.index - 2000), m.index).matchAll(/<([A-Za-z][\w.:-]*)/g)].pop()?.[1];
             if (!/icon/i.test(tagName ?? "")) continue;
           }
@@ -1451,7 +1727,14 @@ const rules = [
     find({ code }) {
       // Only emoji sitting beside a word, as in "🚀 Fast" or "Video 📺". Emoji
       // pickers, reactions and user content are left alone.
-      const re = /(?<!\p{L})(\p{Emoji_Presentation}|\p{Extended_Pictographic}️)[  ]?\p{L}{2,}|\p{L}{2,}[  ]?(\p{Emoji_Presentation}|\p{Extended_Pictographic}️)/u;
+      // A number or an interpolated value counts as the label too when a word
+      // follows it, as in "🔥 0-day streak" and `🔥 ${streak}-day streak`.
+      const value = String.raw`(?:\d[\d,.]*|\$\{[^}\n]{1,40}\}|\{[^{}\n]{1,40}\})[-\s]?\p{L}{2,}`;
+      const emoji = String.raw`(\p{Emoji_Presentation}|\p{Extended_Pictographic}️)`;
+      const re = new RegExp(
+        String.raw`(?<!\p{L})${emoji}\s?(?:\p{L}{2,}|${value})|\p{L}{2,}\s?${emoji}`,
+        "u",
+      );
       const hits = [];
       for (const m of matches(re, code)) {
         if ((m[1] || m[2]) === "✨") continue; // reported by sparkle-icon
@@ -1471,41 +1754,63 @@ const rules = [
     fix: "Use the virtualized list: FlatList or FlashList, List or LazyVStack, LazyColumn, ListView.builder. Then profile scrolling on a real device.",
     find({ code, stack }) {
       const hits = [];
-      if (stack === "js") {
+      if (stack === "js" && /ScrollView/.test(code)) {
+        const budget = { spent: 0 };
+        code = blankLiterals(code, stack);
         for (const m of matches(/(?<![\w.])<(?:Animated\.)?ScrollView\b/, code)) {
-          const openEnd = tagEnd(code, m.index + m[0].length);
+          if (budget.spent > SCAN_BUDGET) break;
+          const openEnd = budgetedTagEnd(code, m.index + m[0].length, budget);
           if (openEnd === -1) continue;
           if (/\/\s*$/.test(code.slice(m.index + m[0].length, openEnd))) continue;
-          const rest = code.slice(openEnd + 1);
-          const closeRel = rest.search(/<\/(?:Animated\.)?ScrollView>/);
-          if (closeRel === -1) continue;
           // Horizontal scrollers are usually short chip rows and carousels.
           const props = code.slice(m.index, openEnd + 1);
           if (/\bhorizontal\b(?!\s*=\s*\{\s*false\s*\})/.test(props)) continue;
-          const body = rest.slice(0, closeRel);
-          if (/\.map\(/.test(body)) hits.push(m.index);
+          if (ownScrollViewMaps(code, openEnd + 1, budget)) hits.push(m.index);
         }
       }
+      let spent = 0;
       if (stack === "swift") {
         for (const m of matches(/\bScrollView\b[^{\n]*\{\s*VStack\b/, code)) {
+          if (spent > SCAN_BUDGET) break;
           const open = code.indexOf("{", m.index);
-          if (/\bForEach\b/.test(code.slice(open, closeOf(code, open)))) hits.push(m.index);
+          const close = closeOf(code, open);
+          spent += close - open;
+          if (/\bForEach\b/.test(code.slice(open, close))) hits.push(m.index);
         }
       }
       if (stack === "kotlin") {
         for (const m of matches(/\bColumn\s*\(/, code)) {
-          const head = code.slice(m.index, closeOf(code, m.index + m[0].length - 1));
+          if (spent > SCAN_BUDGET) break;
+          const headEnd = closeOf(code, m.index + m[0].length - 1);
+          spent += headEnd - m.index;
+          const head = code.slice(m.index, headEnd);
           if (!/verticalScroll/.test(head)) continue;
           const bodyOpen = code.indexOf("{", m.index + head.length);
           if (bodyOpen === -1 || bodyOpen - (m.index + head.length) > 5) continue;
-          if (/\.forEach\b|\bfor\s*\(/.test(code.slice(bodyOpen, closeOf(code, bodyOpen)))) hits.push(m.index);
+          const bodyEnd = closeOf(code, bodyOpen);
+          spent += bodyEnd - bodyOpen;
+          if (/\.forEach\b|\bfor\s*\(/.test(code.slice(bodyOpen, bodyEnd))) hits.push(m.index);
         }
       }
       if (stack === "dart") {
-        for (const m of matches(/\bSingleChildScrollView\s*\(|\bListView\s*\(/, code)) {
+        const scroller = /\bSingleChildScrollView\s*\(|\bListView\s*\(/g;
+        for (const m of matches(scroller, code)) {
+          if (spent > SCAN_BUDGET) break;
           const open = m.index + m[0].length - 1;
-          const body = code.slice(open, closeOf(code, open));
-          if (/children:/.test(body) && /\.map\(|\bfor\s*\(/.test(body)) hits.push(m.index);
+          const close = closeOf(code, open);
+          spent += close - open;
+          let body = code.slice(open, close);
+          if (hasHorizontalArg(body)) continue;
+          for (const inner of [...matches(scroller, body)].reverse()) {
+            const innerOpen = inner.index + inner[0].length - 1;
+            const innerEnd = closeOf(body, innerOpen);
+            spent += innerEnd - inner.index;
+            if (spent > SCAN_BUDGET) break;
+            if (hasHorizontalArg(body.slice(innerOpen, innerEnd))) {
+              body = body.slice(0, inner.index) + body.slice(inner.index, innerEnd).replace(/[^\n]/g, " ") + body.slice(innerEnd);
+            }
+          }
+          if (/children:/.test(body) && /\.map\(|(?:[\[,]|\belse)\s*for\s*\(/.test(body)) hits.push(m.index);
         }
       }
       return hits;
@@ -1563,8 +1868,12 @@ const rules = [
     fix: "Ask first. Use tabs for three to five peer destinations; keep a drawer only for many destinations or a large-screen rail.",
     find({ code }) {
       const re = /["']line\.(?:3\.horizontal|horizontal\.3)["']|\bIcons\.(?:Default\.|Filled\.|Outlined\.|Rounded\.|Sharp\.)?Menu\b|\bIcons\.menu(?:_rounded|_outlined|_sharp)?\b|\bCupertinoIcons\.(?:bars|line_horizontal_3)\b|\b(?:name|icon)=["'](?:menu(?:-outline|-sharp)?|bars)["']|\bcreateDrawerNavigator\b|from\s+["']expo-router\/drawer["']|\b(?:(?:Modal|Dismissible)NavigationDrawer|ModalDrawer)\s*\(|\b(?:drawer|endDrawer):\s*(?:const\s+)?\w*Drawer\b|<ion-menu\b|<IonMenu(?:Button|Toggle)?\b|<(?:q-drawer|QDrawer)(?![\w-])|<(?:mat-sidenav|mat-drawer)(?![\w-])|<(?:v-navigation-drawer|VNavigationDrawer)(?![\w-])|\bBars3(?:BottomLeft|BottomRight|CenterLeft)?Icon\b|\bIconMenu2\b|<(?:androidx\.drawerlayout\.widget|android\.support\.v4\.widget)\.DrawerLayout\b/;
-      const first = matches(re, code).next();
-      return first.done ? [] : [first.value.index];
+      const formField = /^(?:input|select|textarea|option|form|button|fieldset|output|meta|iframe|object|param|map|slot|details)$/i;
+      for (const m of matches(re, code)) {
+        if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
+        return [m.index];
+      }
+      return [];
     },
   },
   {
@@ -1591,7 +1900,7 @@ const rules = [
     find({ code, file }) {
       const input = /<TextInput\b/.exec(code);
       if (!input) return [];
-      const where = file.replace(/\\/g, "/");
+      const where = projectRelative(file).replace(/\\/g, "/");
       const name = path.basename(where).replace(/\.[^.]+$/, "");
       const screenPath = /(?:^|\/)screens\//.test(where) || /Screen$/.test(name) || (/(?:^|\/)app\//.test(where) && !name.startsWith("_"));
       if (!screenPath && !/<(?:ScrollView|FlatList|FlashList|SafeAreaView|KeyboardAwareScrollView)\b/.test(code)) return [];
@@ -1689,14 +1998,14 @@ const rules = [
       // Reported once per file: it is usually a habit, not a one-off.
       // `all` may sit anywhere in the list, not just first:
       // `transition: color .2s, all .3s` counts, but a property name that
-      // merely starts with `all` (e.g. `all-in-one`) does not.
+      // merely starts with `all` (e.g. `all-sorts`) does not.
       // In a CSS-in-JS value the scan stops at the closing quote, so
       // `pointerEvents: "all"` later in the same style object is not read
       // as part of `transition: "opacity .2s"`.
       // A shorthand whose first layer names no property (`transition: .3s
       // ease`, `transition: ease-in 200ms`) defaults to `all` as well; the
       // whole layer must be timing values, so `.2s opacity` stays quiet.
-      const first = matches(/\btransition-all\b|transition(?:-property|Property)?:\s*["'`]?[^;{}"'`]*?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)/, code).next();
+      const first = matches(/\btransition-all\b|transition(?:-property|Property)?:(?:\s*["'`])?[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)/, code).next();
       return first.done ? [] : [first.value.index];
     },
   },
@@ -1710,7 +2019,7 @@ const rules = [
     find({ code }) {
       // `group-hover/card:` is a Tailwind named group (3.2 and later, #287).
       // `-translate-y-0` moves by zero, so only `0.5` and up count as a lift (#322).
-      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover\s*|["']&?:hover["']\s*:\s*)\{[^}]*transform:\s*[^;}]*?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\(\s*(?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover\s*\{[^}]*?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover\s*\{[^}]*?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]*?\b(?:scale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)|y\s*:\s*-\s*(?:\d*\.)?\d+)\b/, code)].map((m) => m.index);
+      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover\s*|["']&?:hover["']\s*:\s*)\{[^}]{0,1500}?transform:[^;}]{0,200}?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\((?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover\s*\{[^}]{0,1500}?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover\s*\{[^}]{0,1500}?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]{0,1000}?\b(?:scale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)|y\s*:\s*-\s*(?:\d*\.)?\d+)\b/, code)].map((m) => m.index);
     },
   },
   {
@@ -1736,16 +2045,16 @@ const rules = [
     stacks: ["js", "web", "css"],
     message: "Animation with no prefers-reduced-motion fallback (first use in this file).",
     fix: "Add a @media (prefers-reduced-motion: reduce) fallback, guard the class with a motion-reduce: variant, or check useReducedMotion() / AccessibilityInfo in JS.",
-    find({ code }) {
+    find({ code, stack }) {
       // Reported once per file, like transition-all: a missing fallback
       // is usually a habit, not a one-off. A fallback anywhere in the
       // file covers it, so the check is file-wide.
       if (/prefers-reduced-motion|\breduceMotionChanged\b/.test(code)) return [];
-      const unquoted = code.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g, '""');
+      const unquoted = blankLiterals(code, stack, true);
       if (/\buseReducedMotion(?:Config)?\s*\(|\bAccessibilityInfo\.isReduceMotionEnabled\b|\bReduceMotion\./.test(unquoted)) return [];
       const hits = [];
       // Plain CSS: the first @keyframes block or animation: declaration.
-      const css = matches(/@keyframes\b|\banimation\s*:\s*["'`]?(?!none\b)[^;"'`\n]*?\d*\.?\d+m?s\b/, code).next();
+      const css = matches(/@keyframes\b|\banimation\s*:\s*["'`]?(?!none\b)[^;"'`\n]{0,500}?\d*\.?\d+m?s\b/, code).next();
       if (!css.done) hits.push(css.value.index);
       // Tailwind: an animate-* class with no motion-safe: or
       // motion-reduce: variant in the same class string. animate-spin is
@@ -1785,8 +2094,10 @@ const rules = [
       // attribute (`onKeyDown={(e) => ...}`) does not hide the click handler after it.
       // An icon written as <i> (Font Awesome, Bootstrap Icons) or an inline <svg> with a click
       // handler is just as unreachable by keyboard (#358); <input>, <iframe> and <svgIcon> are other tags.
+      const budget = { spent: 0 };
       for (const m of matches(/<(?:div|span|li|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure|i|svg)(?=[\s/>])/, code)) {
-        const end = tagEnd(code, m.index + m[0].length);
+        if (budget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index + m[0].length, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         // Only this element's own attributes: a nested element inside {...} is checked on its own.
         let top = m[0];
@@ -1866,8 +2177,10 @@ const rules = [
       // TDesign's <t-image> / <TImage> (#341) and Vant's <van-image> / <VanImage> (#340) render an
       // <img> too. shadcn/ui and Radix <AvatarImage> / <AvatarPrimitive.Image> / <Avatar.Image> (#400)
       // render a plain <img> too.
+      const budget = { spent: 0 };
       for (const m of matches(/<(?:img|enhanced:img|Image|Picture|NuxtImg|NuxtPicture|nuxt-img|nuxt-picture|v-img|VImg|ion-img|IonImg|q-img|QImg|el-image|ElImage|StaticImage|GatsbyImage|p-image|n-image|NImage|a-image|AImage|t-image|TImage|van-image|VanImage|AvatarImage|AvatarPrimitive\.Image|Avatar\.Image)(?=[\s/>])/, code)) {
-        const end = tagEnd(code, m.index);
+        if (budget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if ((tag.startsWith("<Image") || tag.startsWith("<Picture")) && !/\ssrc\s*=/.test(tag)) continue;
         const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
@@ -1884,7 +2197,16 @@ const rules = [
           || hasSpread
           || (stack === "web" && /\bv-bind\s*=\s*(?:"[^"]*\{\s*[^"]*\balt\s*(?::|[,}])[^"]*"|'[^']*\{\s*[^']*\balt\s*(?::|[,}])[^']*')/.test(tag))
           || (stack === "web" && /\s:?alt(?=[\s/>]|$)/.test(stripped));
-        if (!hasAlt) hits.push(m.index);
+        // role="presentation" or role="none" is explicitly decorative. The
+        // leading whitespace keeps data-role and role inside another attribute
+        // value from counting; the value must be a static string (#399).
+        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i.exec(tag);
+        const decorative =
+          roleAttr &&
+          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["']\s*(?:presentation|none)\s*["']\s*\})\s*$/i.test(
+            roleAttr[1],
+          );
+        if (!hasAlt && !decorative) hits.push(m.index);
       }
       return hits;
     },
@@ -1912,8 +2234,10 @@ const rules = [
         if (close !== -1) wrapped.push([m.index, close]);
       }
       const hits = [];
+      const budget = { spent: 0 };
       for (const m of matches(/<(?:input|textarea)(?=[\s/>])/, code)) {
-        const end = tagEnd(code, m.index);
+        if (budget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
         if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
@@ -1951,7 +2275,7 @@ const rules = [
     fix: "Say what failed in the product's words and what the user can do: retry, check the connection, contact support.",
     find({ code }) {
       const hits = [];
-      for (const m of matches(/\b(?:wh)?oops\b|something went wrong/i, code)) {
+      for (const m of matches(/\b(?:wh)?oops\b|something went wrong|\boh no\b|\buh[- ]?oh\b|\ban (?:unexpected |unknown )?error (?:has )?occurred\b/i, code)) {
         // Log calls and thrown errors never reach the user, so skip a match
         // inside one: console.*, logger.*, Log.*, print, debugPrint, NSLog,
         // or `throw new Error(...)`. Only the call itself hides the match —
@@ -1970,7 +2294,7 @@ const rules = [
     message: "Marketing filler in the interface.",
     fix: "Say what the screen does in plain words, or delete the line.",
     find({ code }) {
-      const re = /unlock (?:your|the) (?:full )?potential|\bseamless(?:ly)?\b|\beffortless(?:ly)?\b|\bsupercharg\w*|all in one place|\bnext[- ]level\b|\belevate your\b|\bgame[- ]?changer\b|\brevolutioni[sz]\w*|\bunleash\b|\bempower(?:s|ing)? you/i;
+      const re = /unlock (?:your|the) (?:full )?potential|\bseamless(?:ly)?\b|\beffortless(?:ly)?\b|\bsupercharg\w*|all in one place|\bnext[- ]level\b|\belevate your\b|\bgame[- ]?changer\b|\brevolutioni[sz]\w*|\bunleash\b|\bempower(?:s|ing)? you|\bstreamline your\b|\bcutting[- ]edge\b|\bharness the power\b|\bfast[- ]paced world\b|\bsay goodbye to\b|\ball[- ]in[- ]one\b|\bboost your productivity\b|\btransform the way you\b/i;
       const hits = [];
       for (const m of matches(re, code)) {
         // The line up to the match, at most 300 characters back.
@@ -2006,13 +2330,14 @@ const rules = [
     find({ code }) {
       // Flag the greeting with or without "!": "Welcome back", "Welcome back,
       // Sarah", "Welcome back, {name}", "Welcome back!". The comma branch only
-      // accepts a name (one or two words, or a {expression} or ${expression}), so prose after
+      // accepts a name (one or two words, or a {expression}, ${expression}, Swift \(expression),
+      // Kotlin or Dart $name, or an Android %1$s placeholder), so prose after
       // the comma ("Welcome back, we have updated the team page.") stays
       // quiet. The lookahead is the guard against prose: the greeting must end
       // at punctuation, a string/JSX boundary (including a closing
       // backtick), or the end of the line, so "Welcome back to the team page"
       // stays quiet.
-      return [...matches(/welcome back\s*(?:,\s*(?:\$?\{[^}\n]*\}|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?(?=[!?.]|["'`}]|\s*<|$)/i, code)].map((m) => m.index);
+      return [...matches(/welcome back\s*(?:,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?(?=[!?.]|["'`}]|\s*<|$)/i, code)].map((m) => m.index);
     },
   },
   {
@@ -2027,8 +2352,10 @@ const rules = [
       // An <input type="submit|button"> carries its label in value=. The tag is read to
       // its real end, so `onClick={() => go()}` or `disabled={n > 0}` does not cut it, and
       // other attributes' quoted values (`title="type=submit"`) are left out.
+      const budget = { spent: 0 };
       for (const m of matches(/<input\b/i, code)) {
-        const end = tagEnd(code, m.index + m[0].length);
+        if (budget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index + m[0].length, budget);
         const tag = code
           .slice(m.index, end === -1 ? undefined : end)
           .replace(/(?<![\w-])(?!type\b|value\b)[\w:@.-]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
@@ -2055,10 +2382,12 @@ const rules = [
         return false;
       };
       for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledButton|Button)\s*\(/, code)) {
+        if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
         let end = closeOf(code, open);
         const lambda = /^\s*\{/.exec(code.slice(end));
         if (lambda) end = closeOf(code, end + lambda[0].length - 1);
+        budget.spent += end - m.index;
         const trailingLabel = /^\s*label\s*:\s*\{/.exec(code.slice(end));
         if (trailingLabel) {
           const labelOpen = end + trailingLabel[0].length - 1;
@@ -2070,8 +2399,10 @@ const rules = [
       }
       // SwiftUI multiple-trailing-closure form: Button { save() } label: { Text("Submit") }.
       for (const m of matches(/\bButton\s*\{/, code)) {
+        if (budget.spent > SCAN_BUDGET) break;
         const actionOpen = m.index + m[0].length - 1;
         const actionEnd = closeOf(code, actionOpen);
+        budget.spent += actionEnd - m.index;
         const trailingLabel = /^\s*label\s*:\s*\{/.exec(code.slice(actionEnd));
         if (!trailingLabel) continue;
         const labelOpen = actionEnd + trailingLabel[0].length - 1;
@@ -2108,6 +2439,33 @@ function unknownRuleIds(ids) {
   return ids.filter((id) => !known.has(id));
 }
 
+const MAX_FILE_CHARS = 1_000_000;
+const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function relativeWithin(dir, file) {
+  const rel = path.relative(dir, file);
+  return rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ? null : rel;
+}
+
+function compileIgnorePath(entry, base) {
+  const segments = entry.replace(/\\/g, "/").split("/").filter((s) => s && s !== ".");
+  if (path.isAbsolute(entry) || segments.includes("..")) return { anchor: path.resolve(base, entry) };
+  return segments.length ? { segments } : null;
+}
+
+function ignoredPath(file, config) {
+  const rel = relativeWithin(config.dir, file);
+  const segments = (rel === null ? file : rel).split(/[\\/]/).filter(Boolean);
+  return config.ignorePaths.some((p) => {
+    if (p.anchor) return relativeWithin(p.anchor, file) !== null;
+    for (let i = 0; i + p.segments.length <= segments.length; i++) {
+      if (p.segments.every((s, j) => segments[i + j] === s)) return true;
+    }
+    return false;
+  });
+}
+
 function loadConfig(root) {
   // The nearest project config above the scan target wins; the current
   // directory's config is the last fallback.
@@ -2122,29 +2480,44 @@ function loadConfig(root) {
     try {
       source = fs.readFileSync(file, "utf8");
     } catch (err) {
-      if (err.code === "ENOENT") continue;
+      if (err.code === "ENOENT" || err.code === "ENOTDIR") continue;
       throw new Error(`Could not read config ${file}: ${err.message}`);
     }
     let raw;
     try {
-      raw = JSON.parse(source);
+      raw = JSON.parse(stripBom(source));
     } catch (err) {
       throw new Error(`Could not parse config ${file}: ${err.message}`);
     }
-    const ignoreRules = raw.ignoreRules || [];
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(`Config ${file}: expected a JSON object with ignoreRules and ignorePaths.`);
+    }
+    const ignoreRules = raw.ignoreRules == null ? [] : raw.ignoreRules;
+    const ignorePaths = raw.ignorePaths == null ? [] : raw.ignorePaths;
+    if (!Array.isArray(ignoreRules) || !ignoreRules.every((id) => typeof id === "string")) {
+      throw new Error(`Config ${file}: ignoreRules must be a list of rule ids.`);
+    }
+    if (!Array.isArray(ignorePaths) || !ignorePaths.every((p) => typeof p === "string")) {
+      throw new Error(`Config ${file}: ignorePaths must be a list of paths.`);
+    }
     const unknown = unknownRuleIds(ignoreRules);
     if (unknown.length) {
       throw new Error(`Config ${file}: Unknown rule: ${unknown.join(", ")}. See --list-rules.`);
     }
-    return { ignoreRules, ignorePaths: raw.ignorePaths || [] };
+    const dir = path.dirname(path.dirname(file));
+    const compiled = ignorePaths.map((p) => compileIgnorePath(p, dir));
+    const bad = compiled.indexOf(null);
+    if (bad !== -1) {
+      throw new Error(`Config ${file}: ignorePaths entry ${JSON.stringify(ignorePaths[bad])} does not name a path.`);
+    }
+    return { ignoreRules, ignorePaths: compiled, dir };
   }
-  return { ignoreRules: [], ignorePaths: [] };
+  return { ignoreRules: [], ignorePaths: [], dir: process.cwd() };
 }
 
 // What the nearest package.json says the code ships to: "mobile", "universal"
 // (mobile and web), "web", or "unknown". Some rules only apply to one of them.
-const kindCache = new Map();
-function projectKind(dir) {
+function projectKind(dir, kindCache) {
   if (kindCache.has(dir)) return kindCache.get(dir);
   let kind = "unknown";
   let pkg = null;
@@ -2156,7 +2529,7 @@ function projectKind(dir) {
   if (pkg !== null) {
     const deps = (() => {
       try {
-        const j = JSON.parse(pkg);
+        const j = JSON.parse(stripBom(pkg));
         return Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.peerDependencies });
       } catch {
         return [];
@@ -2165,17 +2538,17 @@ function projectKind(dir) {
     const has = (re) => deps.some((d) => re.test(d));
     const mobile = has(/^(?:react-native|expo|@capacitor\/|@ionic\/|nativescript|@nativescript\/)/);
     const universal = has(/^(?:react-native-web|@expo\/metro-runtime)$/);
-    const web = has(/^(?:react-dom|next|vue|nuxt|svelte|@sveltejs\/kit|astro|@angular\/core|solid-js|@remix-run\/|vite|preact|gatsby)$/);
+    const web = has(/^(?:react-dom|next|vue|nuxt|svelte|@sveltejs\/kit|astro|@angular\/core|solid-js|@remix-run\/.+|vite|preact|gatsby)$/);
     kind = mobile ? (universal ? "universal" : "mobile") : web ? "web" : "unknown";
   }
   // A package.json that names no platform (a tooling or workspace package)
   // says nothing, so keep looking upward.
-  if (kind === "unknown" && path.dirname(dir) !== dir) kind = projectKind(path.dirname(dir));
+  if (kind === "unknown" && path.dirname(dir) !== dir) kind = projectKind(path.dirname(dir), kindCache);
   kindCache.set(dir, kind);
   return kind;
 }
 
-function walk(target, opts, out = []) {
+function walk(target, opts, out = [], unreadableDirs = []) {
   let stat;
   try {
     stat = fs.statSync(target);
@@ -2186,15 +2559,22 @@ function walk(target, opts, out = []) {
     if (STACK_BY_EXT[path.extname(target).toLowerCase()]) out.push(target);
     return out;
   }
-  for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = fs.readdirSync(target, { withFileTypes: true });
+  } catch {
+    unreadableDirs.push(target);
+    return out;
+  }
+  for (const entry of entries) {
     const full = path.join(target, entry.name);
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
       if (!opts.includeTests && TEST_DIR.test(entry.name)) continue;
-      walk(full, opts, out);
+      walk(full, opts, out, unreadableDirs);
     } else if (entry.isFile()) {
       if (!STACK_BY_EXT[path.extname(entry.name).toLowerCase()]) continue;
-      if (!opts.includeTests && TEST_FILE.test(entry.name)) continue;
+      if (!opts.includeTests && (TEST_FILE.test(entry.name) || TEST_FILE_NATIVE.test(entry.name))) continue;
       if (/\.(?:min|d)\.(?:js|ts)$/.test(entry.name)) continue;
       out.push(full);
     }
@@ -2209,10 +2589,16 @@ function ignoredByComment(lines, line, ruleId) {
   const own = previous && /^\s*(?:\/\/|\/\*|\{\s*\/\*|\*|<!--|#)/.test(previous) ? previous : null;
   for (const l of [lines[line - 1], own]) {
     if (!l) continue;
-    const m = /(?:unslop-anything|unslopovich)-ignore(?:\s+([\w-]+(?:\s*,\s*[\w-]+)*))?/.exec(l);
-    if (m && (!m[1] || m[1].split(/\s*,\s*/).includes(ruleId))) return true;
+    const m = /(?:unslop-anything|unslopovich)-ignore(?:\s+([A-Za-z](?:[\w-]*\w)?(?:(?:\s*,\s*|\s+)[A-Za-z](?:[\w-]*\w)?)*))?/.exec(l);
+    if (!m) continue;
+    if (m[1] ? m[1].split(/\s*,\s*|\s+/).includes(ruleId) : /^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(l.slice(m.index + m[0].length))) return true;
   }
   return false;
+}
+
+function clipSnippet(text) {
+  const head = text.slice(0, 120);
+  return text.length > 120 && /[\ud800-\udbff]$/.test(head) ? head.slice(0, -1) : head;
 }
 
 function scanSource(text, file, options = {}) {
@@ -2240,7 +2626,7 @@ function scanSource(text, file, options = {}) {
         severity: rule.severity,
         file,
         line,
-        snippet: lines[line - 1].trim().slice(0, 120),
+        snippet: clipSnippet(lines[line - 1].trim()),
         message: rule.message,
         fix: rule.fix,
       });
@@ -2252,36 +2638,72 @@ function scanSource(text, file, options = {}) {
 function scan(targets, opts = {}) {
   const findings = [];
   const unreadable = [];
+  const skipped = [];
+  const kindCache = new Map();
+  const counted = new Set();
+  const reported = new Set();
+  const display = (file) => path.relative(process.cwd(), file) || file;
   let filesScanned = 0;
   for (const target of targets) {
     const root = path.resolve(target);
-    const config = loadConfig(fs.statSync(root).isDirectory() ? root : path.dirname(root));
+    let isDirectory;
+    try {
+      isDirectory = fs.statSync(root).isDirectory();
+    } catch {
+      throw new Error(`Cannot read ${target}`);
+    }
+    const config = loadConfig(isDirectory ? root : path.dirname(root));
     const ignoreRules = [...config.ignoreRules, ...(opts.ignoreRules || [])];
-    for (const file of walk(root, opts)) {
-      const rel = path.relative(process.cwd(), file) || file;
-      if (config.ignorePaths.some((p) => rel.split(path.sep).join("/").includes(p))) continue;
+    const unreadableDirs = [];
+    for (const file of walk(root, opts, [], unreadableDirs)) {
+      if (ignoredPath(file, config)) continue;
+      const rel = display(file);
       let text;
       try {
         text = fs.readFileSync(file, "utf8");
       } catch {
-        unreadable.push(rel);
+        if (!unreadable.includes(rel)) unreadable.push(rel);
         continue;
       }
-      if (text.length > 1_000_000) continue;
-      filesScanned++;
-      const kind = opts.platform || projectKind(path.dirname(file));
-      findings.push(...scanSource(text, rel, { ignoreRules, kind }));
+      if (text.length > MAX_FILE_CHARS) {
+        if (!skipped.includes(rel)) skipped.push(rel);
+        continue;
+      }
+      if (!counted.has(file)) {
+        counted.add(file);
+        filesScanned++;
+      }
+      const kind = opts.platform || projectKind(path.dirname(file), kindCache);
+      for (const finding of scanSource(text, rel, { ignoreRules, kind })) {
+        const key = JSON.stringify([finding.file, finding.rule, finding.line, finding.message]);
+        if (reported.has(key)) continue;
+        reported.add(key);
+        findings.push(finding);
+      }
+    }
+    for (const dir of unreadableDirs) {
+      if (!unreadable.includes(display(dir))) unreadable.push(display(dir));
     }
   }
-  findings.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.file.localeCompare(b.file) || a.line - b.line);
+  findings.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || byCode(a.file, b.file) || a.line - b.line);
   // A scan that read zero files is not a clean scan: a typo'd folder, an
   // Objective-C/Java-only folder, or the wrong subdirectory would otherwise
   // print a clean result and exit 0, reading as a pass in CI when nothing
   // was checked. Flag it the same way unreadable files make a scan incomplete.
+  const where = targets.length ? targets.join(", ") : ".";
   const message = filesScanned === 0
-    ? `No supported source files under ${targets.length ? targets.join(", ") : "."} (${Object.keys(STACK_BY_EXT).join(", ")}). The scan checked nothing.`
+    ? skipped.length
+      ? `No source files under ${where} could be scanned: ${skippedText(skipped)}. The scan checked nothing.`
+      : `No supported source files under ${where} (${Object.keys(STACK_BY_EXT).join(", ")}). The scan checked nothing.`
     : undefined;
-  return { version: VERSION, filesScanned, unreadable, findings, ...(message ? { message } : {}) };
+  return { version: VERSION, filesScanned, unreadable, skipped, findings, ...(message ? { message } : {}) };
+}
+
+function skippedText(skipped) {
+  const limit = MAX_FILE_CHARS.toLocaleString("en-US");
+  return skipped.length === 1
+    ? `1 file over ${limit} characters was skipped (${skipped[0]})`
+    : `${skipped.length} files over ${limit} characters were skipped (${skipped.join(", ")})`;
 }
 
 // ---------- output ----------
@@ -2299,7 +2721,7 @@ function formatText(result) {
     const parts = ["critical", "noticeable", "minor"].filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
     out.push(`${findings.length} findings in ${files} of ${filesScanned} files (${parts.join(", ")})`);
     let current = null;
-    for (const f of findings.slice().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)) {
+    for (const f of findings.slice().sort((a, b) => byCode(a.file, b.file) || a.line - b.line)) {
       if (f.file !== current) {
         current = f.file;
         out.push("", f.file);
@@ -2307,6 +2729,10 @@ function formatText(result) {
       out.push(`  ${String(f.line).padStart(4)}  ${f.severity.padEnd(10)}  ${f.rule.padEnd(18)}  ${f.message}`);
     }
     out.push("", "Fixes: npx unslop-anything detect --list-rules");
+  }
+  if (result.skipped.length && filesScanned > 0) {
+    const n = result.skipped.length;
+    out.push(`Skipped ${n} ${n === 1 ? "file" : "files"} over ${MAX_FILE_CHARS.toLocaleString("en-US")} characters: ${result.skipped.join(", ")}`);
   }
   out.push("Static checks only. Nothing was run, profiled, or tapped. A clean scan is not a clean bill of health.");
   return out.join("\n");
@@ -2355,7 +2781,12 @@ function toSarif(result) {
     notifications.push({ level: "error", message: { text: result.message } });
   }
   const invocation = { executionSuccessful: !notifications.length };
-  if (notifications.length) invocation.toolExecutionNotifications = notifications;
+  const skippedNotes = result.skipped.map((file) => ({
+    level: "warning",
+    message: { text: `Skipped: over ${MAX_FILE_CHARS.toLocaleString("en-US")} characters.` },
+    locations: [{ physicalLocation: { artifactLocation: { uri: sarifUri(file) } } }],
+  }));
+  if (notifications.length || skippedNotes.length) invocation.toolExecutionNotifications = [...notifications, ...skippedNotes];
   return JSON.stringify({
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     version: "2.1.0",
@@ -2414,6 +2845,7 @@ function main(argv) {
   const json = args.includes("--json");
   const sarif = args.includes("--sarif");
   let sarifFile = null;
+  let sarifSeen = false;
   if (json && sarif) {
     console.error("Choose one of --json and --sarif.");
     return 1;
@@ -2454,12 +2886,22 @@ function main(argv) {
         return 1;
       }
       i++;
-      ignoreRules.push(...value.split(","));
+      const ids = value.split(",").filter(Boolean);
+      if (!ids.length) {
+        console.error("Missing value for --ignore. Pass rule ids separated by commas; see --list-rules.");
+        return 1;
+      }
+      ignoreRules.push(...ids);
     } else if (a === "--sarif") {
       // The value is a file only when it looks like one, so `--sarif src/` still scans src/.
+      if (sarifSeen) {
+        console.error("--sarif takes at most one file and can be given only once.");
+        return 1;
+      }
+      sarifSeen = true;
       const value = args[i + 1];
       if (value && !value.startsWith("--") && /\.(sarif|json)$/i.test(value)) sarifFile = args[++i];
-    } else if (!a.startsWith("--")) targets.push(a);
+    } else if (!a.startsWith("-")) targets.push(a);
     else if (!["--json", "--include-tests"].includes(a)) {
       console.error(`Unknown option ${a}\n\n${USAGE}`);
       return 1;
@@ -2484,10 +2926,15 @@ function main(argv) {
   if (sarif) {
     const text = toSarif(result);
     if (sarifFile) {
+      const temp = `${sarifFile}.${process.pid}.tmp`;
       try {
-        fs.writeFileSync(sarifFile, text + "\n");
+        fs.writeFileSync(temp, text + "\n");
+        fs.renameSync(temp, sarifFile);
       } catch (err) {
-        console.error(`Could not write ${sarifFile}: ${err.message}`);
+        try {
+          fs.rmSync(temp, { force: true });
+        } catch {}
+        console.error(`Could not write ${sarifFile}: ${err.message.split(temp).join(sarifFile)}`);
         return 1;
       }
     } else console.log(text);
@@ -2508,6 +2955,6 @@ function main(argv) {
   return failing ? 2 : 0;
 }
 
-module.exports = { rules, scan, scanSource, blankComments, isSlopHue, main };
+module.exports = { rules, scan, scanSource, blankComments, isSlopHue, main, STACK_BY_EXT };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
