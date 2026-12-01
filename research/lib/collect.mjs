@@ -72,7 +72,7 @@ export async function collectPlatform(platform, { countries, sorts, fetchPass, l
     let prior = [];
     let requests = 0;
     let todo = plan;
-    let byIdStart = 0;
+    const counted = fs.existsSync(metaFile) ? readJson(metaFile).kept : 0;
     if (fs.existsSync(out) && fs.existsSync(metaFile)) {
       const meta = readJson(metaFile);
       if (!meta.passes.some((p) => p.error)) {
@@ -84,7 +84,6 @@ export async function collectPlatform(platform, { countries, sorts, fetchPass, l
           return;
         }
         for (const r of readJsonlGz(out)) byId.set(r.id, r);
-        byIdStart = byId.size;
         prior = meta.passes;
         requests = meta.requests;
       }
@@ -147,7 +146,7 @@ export async function collectPlatform(platform, { countries, sorts, fetchPass, l
       passes: [...prior, ...passes],
     });
     total += rows.length;
-    collected += rows.length - (prior.length ? byIdStart : 0);
+    collected += rows.length - counted;
     done++;
     log(`${platform} ${done}/${mine.length} ${app.name.slice(0, 40)}: ${rows.length} reviews, ${requests} requests (total ${total})`);
   });

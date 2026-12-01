@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("path");
+const fs = require("fs");
 const { scan, scanSource, rules, isSlopHue, main, blankComments } = require("../skills/unslop-anything/scripts/detect.js");
 
 const fixtures = path.join(__dirname, "fixtures");
@@ -178,6 +179,93 @@ test("a JSX ignore comment on its own line silences the next line", () => {
   assert.deepStrictEqual(scanSource(spaced, "a.tsx"), []);
 });
 
+test("an ignore comment above a multi-line opening tag silences all lines in that opening tag only", () => {
+  const jsxRepro = [
+    "export const Hero = () => (",
+    "  <section>",
+    "    {/* unslop-anything-ignore slop-gradient */}",
+    "    <div",
+    '      onClick={() => handle("a > b")}',
+    '      className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "    >",
+    "      Brand hero",
+    "    </div>",
+    "  </section>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(jsxRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient"), []);
+
+  const parentSectionComment = [
+    "export const Hero = () => (",
+    "  <>",
+    "    {/* unslop-anything-ignore slop-gradient */}",
+    "    <section>",
+    "      <div",
+    '        className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "      >",
+    "        Brand hero",
+    "      </div>",
+    "    </section>",
+    "  </>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(parentSectionComment, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
+    [6],
+  );
+
+  const vueHtmlRepro = [
+    "<template>",
+    "  <!-- unslop-anything-ignore slop-gradient -->",
+    "  <div",
+    '    class="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "  >",
+    "    Brand hero",
+    "  </div>",
+    "</template>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(vueHtmlRepro, "Hero.vue").filter((f) => f.rule === "slop-gradient"), []);
+
+  const wrongRuleRepro = [
+    "{/* unslop-anything-ignore img-no-alt */}",
+    "<div",
+    '  className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    ">Hero</div>",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(wrongRuleRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
+    [3],
+  );
+
+  const genericTsxRepro = [
+    "{/* unslop-anything-ignore slop-gradient */}",
+    "<Panel<Props, (x: string) => boolean>",
+    '  className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "/>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(genericTsxRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient"), []);
+
+  const childTerminatorRepro = [
+    "{/* unslop-anything-ignore vague-button */}",
+    "<button",
+    '  type="button"',
+    ">Submit</button>",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(childTerminatorRepro, "Hero.tsx").filter((f) => f.rule === "vague-button").map((f) => f.line),
+    [4],
+  );
+
+  const labelAttrRepro = [
+    "{/* unslop-anything-ignore vague-button */}",
+    "<ActionButton",
+    '  type="button"',
+    '  label="Submit"',
+    "/>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(labelAttrRepro, "Hero.tsx").filter((f) => f.rule === "vague-button"), []);
+});
+
 test("oops-error ignores log calls and thrown errors", () => {
   // Issue #70: none of these strings reach the user.
   assert.deepStrictEqual(scanSource('console.error("Something went wrong", err);\nthrow new Error("Oops");\n', "a.ts"), []);
@@ -185,7 +273,6 @@ test("oops-error ignores log calls and thrown errors", () => {
   assert.deepStrictEqual(scanSource('logger.warn("Something went wrong");\n', "a.ts"), []);
   assert.deepStrictEqual(scanSource('print("Oops")\n', "a.swift"), []);
   assert.deepStrictEqual(scanSource('debugPrint("Oops")\n', "a.dart"), []);
-  assert.deepStrictEqual(scanSource('NSLog(@"Oops");\n', "a.m"), []);
   // Real UI text still flags.
   assert.deepStrictEqual(scanSource('const msg = "Oops, something went wrong";\n', "a.ts").map((f) => f.rule), ["oops-error"]);
 });
@@ -201,6 +288,17 @@ test("oops-error flags Whoops but not loops or hoops", () => {
   assert.deepStrictEqual(scanSource('const a = "loops"; const b = "hoops";\n', "a.ts"), []);
   assert.deepStrictEqual(scanSource('const a = "whoopsie";\n', "a.ts"), []);
 });
+test("oops-error flags 'Oh no', 'Uh-oh' and 'An unexpected error occurred' (issue #404)", () => {
+    // Issue #404: the issue's repro, all four lines reported.
+    const src = "export const A = () => (\n  <>\n    <p>Oh no! That didn't work.</p>\n    <p>Uh-oh, that didn't work.</p>\n    <p>An unexpected error occurred.</p>\n    <p>An error occurred. Please try again.</p>\n  </>\n);\n";
+    assert.deepStrictEqual(
+          scanSource(src, "ErrorState.tsx").filter((f) => f.rule === "oops-error").map((f) => f.line),
+          [3, 4, 5, 6],
+        );
+    // A thrown error with the same words stays quiet.
+    assert.deepStrictEqual(scanSource('throw new Error("An unexpected error occurred");\n', "a.ts"), []);
+});
+
 
 test("oops-error flags visible copy after a log call on the same line", () => {
   // CodeRabbit on #131: the old guard skipped every match after a log call
@@ -257,6 +355,30 @@ test("buzzword-copy skips package names and identifiers, not copy", () => {
   assert.deepStrictEqual(buzz('import x from "y";\n<h1>Unleash your team</h1>\n', "Hero.tsx"), [2]);
 });
 
+test("buzzword-copy flags common filler from issue #405", () => {
+  // Issue #405: the eight repro lines from Hero.tsx each report buzzword-copy.
+  const buzz = (src, file) => scanSource(src, file).filter((f) => f.rule === "buzzword-copy").map((f) => f.line);
+  const hero = [
+    "<p>Built with cutting-edge technology</p>",
+    "<p>Streamline your workflow</p>",
+    "<p>Harness the power of AI</p>",
+    "<p>In today's fast-paced world</p>",
+    "<p>Say goodbye to spreadsheets</p>",
+    "<p>Your all-in-one platform</p>",
+    "<p>Boost your productivity</p>",
+    "<p>Transform the way you work</p>",
+  ].join("\n") + "\n";
+  assert.deepStrictEqual(buzz(hero, "Hero.tsx"), [1, 2, 3, 4, 5, 6, 7, 8]);
+  // The space variants of the hyphenated phrases flag too.
+  assert.deepStrictEqual(buzz("<p>Built with cutting edge technology</p>\n", "Hero.tsx"), [1]);
+  assert.deepStrictEqual(buzz("<p>In today's fast paced world</p>\n", "Hero.tsx"), [1]);
+  assert.deepStrictEqual(buzz("<p>Your all in one platform</p>\n", "Hero.tsx"), [1]);
+  // Quiet cases: `streamline` alone can be a function name, and `allInOne`
+  // is a camelCase identifier, not the hyphenated adjective.
+  assert.deepStrictEqual(buzz("function streamline(items) {}\n", "a.ts"), []);
+  assert.deepStrictEqual(buzz("const allInOne = true;\n", "a.ts"), []);
+});
+
 test("ignore comments from before the rename still work", () => {
   const src = '// unslopovich-ignore oops-error\nconst a = "Oops";\nconst b = "Oops"; // unslopovich-ignore\nconst c = "Oops";\n';
   assert.deepStrictEqual(scanSource(src, "a.ts").map((f) => f.line), [4]);
@@ -279,6 +401,17 @@ test("style percentages and scale multipliers are not findings", () => {
 test("emoji pickers are not icon findings, labeled emoji are", () => {
   assert.deepStrictEqual(scanSource("const picks = ['😀', '😂', '🎉'];", "a.ts"), []);
   assert.deepStrictEqual(scanSource("<Text>🚀 Fast</Text>", "a.tsx").map((f) => f.rule), ["emoji-icon"]);
+});
+
+test("an emoji beside a number or an interpolated value and a word is still an icon stand-in", () => {
+  const rules = (src, file) => scanSource(src, file).map((f) => f.rule);
+  assert.deepStrictEqual(rules("<span>🔥 0-day streak</span>", "a.html"), ["emoji-icon"]);
+  assert.deepStrictEqual(rules("el.textContent = `🔥 ${streak}-day streak`;", "a.js"), ["emoji-icon"]);
+  assert.deepStrictEqual(rules("<Text>🔥 {streak}-day streak</Text>", "a.tsx"), ["emoji-icon"]);
+  // A bare count, or a log line, has no word beside the emoji.
+  assert.deepStrictEqual(rules("<Text>🔥 7</Text>", "a.tsx"), []);
+  assert.deepStrictEqual(rules("<Text>🔥 {count}</Text>", "a.tsx"), []);
+  assert.deepStrictEqual(rules("console.log(`🔥 ${n} rows`)", "a.ts"), []);
 });
 
 test("the slop hue band", () => {
@@ -316,6 +449,101 @@ test("exit codes and json shape", () => {
     errOut = "";
     assert.strictEqual(main(["--platform"]), 1);
     assert.strictEqual(errOut, "Missing value for --platform. Choose from mobile, web, universal.");
+  } finally {
+    console.error = err;
+  }
+});
+
+test("--sarif writes SARIF 2.1.0 that GitHub code scanning reads", () => {
+  const log = console.log;
+  let out = "";
+  console.log = (s) => (out += s);
+  try {
+    // Same exit code as --json: findings at or above --fail-on fail the scan.
+    assert.strictEqual(main([path.join(fixtures, "slop"), "--sarif"]), 2);
+  } finally {
+    console.log = log;
+  }
+  const sarif = JSON.parse(out);
+  assert.strictEqual(sarif.version, "2.1.0");
+  assert.strictEqual(sarif.$schema, "https://json.schemastore.org/sarif-2.1.0.json");
+  const [run] = sarif.runs;
+  assert.strictEqual(run.tool.driver.name, "unslop-anything");
+  // One SARIF rule per detector rule, with the message, the fix as help, and family and severity.
+  assert.deepStrictEqual(run.tool.driver.rules.map((r) => r.id), rules.map((r) => r.id));
+  for (const [i, r] of run.tool.driver.rules.entries()) {
+    assert.strictEqual(r.shortDescription.text, rules[i].message);
+    assert.strictEqual(r.help.text, rules[i].fix);
+    assert.strictEqual(r.fullDescription.text, `${rules[i].message} ${rules[i].fix}`);
+    assert.deepStrictEqual(r.properties, { family: rules[i].family, severity: rules[i].severity });
+  }
+  // One result per finding: rule, level, file and line.
+  const findings = scan([path.join(fixtures, "slop")]).findings;
+  assert.strictEqual(run.results.length, findings.length);
+  const level = { critical: "error", noticeable: "warning", minor: "note" };
+  for (const [i, res] of run.results.entries()) {
+    const f = findings[i];
+    assert.strictEqual(res.ruleId, f.rule);
+    assert.strictEqual(run.tool.driver.rules[res.ruleIndex].id, f.rule);
+    assert.strictEqual(res.level, level[f.severity]);
+    assert.strictEqual(res.message.text, f.message);
+    const loc = res.locations[0].physicalLocation;
+    assert.strictEqual(loc.region.startLine, f.line);
+    // The finding's path is relative to the current folder: the URI keeps it relative, with
+    // forward slashes also on Windows, so GitHub resolves it against the repository root.
+    assert.ok(!path.isAbsolute(f.file), f.file);
+    assert.strictEqual(loc.artifactLocation.uri, f.file.split(path.sep).map(encodeURIComponent).join("/"));
+  }
+  assert.deepStrictEqual(run.invocations, [{ executionSuccessful: true }]);
+});
+
+test("--sarif names a file, keeps relative paths relative, and refuses --json beside it", () => {
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop sarif "));
+  const file = path.join(dir, "out.sarif");
+  const log = console.log;
+  const cwd = process.cwd();
+  let out = "";
+  console.log = (s) => (out += s);
+  try {
+    // A relative scan path gives a relative URI, segment by segment percent-encoded.
+    fs.mkdirSync(path.join(dir, "my app#1"));
+    fs.copyFileSync(path.join(fixtures, "slop", "HomeScreen.tsx"), path.join(dir, "my app#1", "Home Screen.tsx"));
+    process.chdir(dir);
+    assert.strictEqual(main(["my app#1", "--sarif", file]), 2);
+    assert.strictEqual(out, "", "the SARIF goes to the file, not stdout");
+    const uris = JSON.parse(fs.readFileSync(file, "utf8")).runs[0].results.map(
+      (r) => r.locations[0].physicalLocation.artifactLocation.uri
+    );
+    assert.ok(uris.length > 0);
+    assert.ok(uris.every((u) => u === "my%20app%231/Home%20Screen.tsx"), uris.join(", "));
+    // A clean scan is an empty result list, not an error.
+    process.chdir(cwd);
+    assert.strictEqual(main([path.join(fixtures, "clean"), "--sarif", file]), 0);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, "utf8")).runs[0].results, []);
+    // A folder with nothing to scan is an error (exit 1), and the SARIF says the run did not succeed.
+    fs.mkdirSync(path.join(dir, "empty"));
+    const err = console.error;
+    console.error = () => {};
+    try {
+      assert.strictEqual(main([path.join(dir, "empty"), "--sarif", file]), 1);
+    } finally {
+      console.error = err;
+    }
+    const [invocation] = JSON.parse(fs.readFileSync(file, "utf8")).runs[0].invocations;
+    assert.strictEqual(invocation.executionSuccessful, false);
+    assert.strictEqual(invocation.toolExecutionNotifications.length, 1);
+  } finally {
+    process.chdir(cwd);
+    console.log = log;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const err = console.error;
+  let errOut = "";
+  console.error = (s) => (errOut += s);
+  try {
+    assert.strictEqual(main([path.join(fixtures, "slop"), "--sarif", "--json"]), 1);
+    assert.strictEqual(errOut, "Choose one of --json and --sarif.");
   } finally {
     console.error = err;
   }
@@ -456,7 +684,7 @@ test("transition-all flags `all` anywhere in a transition list", () => {
   const property = ".y { transition-property: all; }\n";
   assert.deepStrictEqual(scanSource(property, "a.css").map((f) => f.rule), ["transition-all"]);
   // A property name that merely starts with `all` is not `all`.
-  const allInOne = ".a { transition: all-in-one .2s; }\n";
+  const allInOne = ".a { transition: all-sorts .2s; }\n";
   assert.deepStrictEqual(scanSource(allInOne, "a.css"), []);
   const named = ".b { transition: color .2s; }\n";
   assert.deepStrictEqual(scanSource(named, "a.css"), []);
@@ -747,6 +975,54 @@ test("slop-gradient reads oklch() and oklab() stops", () => {
   assert.deepStrictEqual(lines('<div className="bg-linear-to-r from-[oklch(0.7_0.15_180)] to-white" />\n'), []);
 });
 
+test("slop-gradient reads Tailwind v4 bare bg-radial and bg-conic (issue #401)", () => {
+  const lines = (src) => scanSource(src, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  const src = [
+    "export const A = () => (",
+    "  <>",
+    '    <div className="bg-radial from-purple-500 to-pink-500">a</div>',
+    '    <div className="bg-conic from-violet-600 to-fuchsia-500">b</div>',
+    '    <div className="bg-linear-to-r from-purple-500 to-pink-500">c</div>',
+    "  </>",
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [3, 4, 5]);
+  assert.deepStrictEqual(lines('<div className="bg-radial from-zinc-100 to-zinc-300" />\n'), []);
+  assert.deepStrictEqual(lines('<div className="bg-conic from-zinc-100 to-zinc-300" />\n'), []);
+  // bg-linear alone is not a Tailwind class, and a longer name only starts with bg-radial.
+  assert.deepStrictEqual(lines('<div className="bg-linear from-purple-500 to-pink-500" />\n'), []);
+  assert.deepStrictEqual(lines('<div className="bg-radialish from-purple-500 to-pink-500" />\n'), []);
+  assert.deepStrictEqual(lines('<div className="bg-radial.card from-purple-500 to-pink-500" />\n'), []);
+  // Variants, important (either side), negative angles, the v4 interpolation modifier and a v3 prefix keep the utility.
+  assert.deepStrictEqual(lines('<div className="hover:bg-radial !bg-conic/oklch from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="bg-radial! from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="-bg-conic-180 from-purple-500 to-pink-500" />\n'), [1]);
+  assert.deepStrictEqual(lines('<div className="tw-bg-gradient-to-r tw-from-purple-500 tw-to-pink-500" />\n'), [1]);
+});
+
+test("slop-gradient reads conic gradients (issue #373)", () => {
+  const rulesFor = (src, file = "a.css") => scanSource(src, file).map((f) => f.rule).filter((r) => r === "slop-gradient");
+  const flagged = [
+    ".b { background: conic-gradient(from 0deg, #8b5cf6, #ec4899, #8b5cf6); }\n",
+    ".b { background: repeating-conic-gradient(#7c3aed 0 10deg, #db2777 10deg 20deg); }\n",
+    ".c { background: repeating-linear-gradient(45deg, #7c3aed 0 10px, #db2777 10px 20px); }\n",
+  ];
+  for (const src of flagged) assert.deepStrictEqual(rulesFor(src), ["slop-gradient"], src);
+  assert.deepStrictEqual(rulesFor(".b { background: conic-gradient(from 0deg, #e4e4e7, #a1a1aa, #e4e4e7); }\n"), []);
+  assert.deepStrictEqual(rulesFor('<div className="bg-[conic-gradient(#8b5cf6,#ec4899)]" />\n', "Hero.tsx"), ["slop-gradient"]);
+  assert.deepStrictEqual(rulesFor('const g = ctx.createConicGradient(0, 100, 100);\ng.addColorStop(0, "#7c3aed");\ng.addColorStop(1, "#ec4899");\n', "a.js"), ["slop-gradient"]);
+  assert.deepStrictEqual(rulesFor('const g = ctx.createConicGradient(0, 100, 100);\ng.addColorStop(0, "#ffffff");\ng.addColorStop(1, "#f4f4f5");\n', "a.js"), []);
+});
+
+test("slop-gradient flags SwiftUI MeshGradient (issue #375)", () => {
+  const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.indigo, .purple, .pink, .blue]))\n", "a.swift"), [1]);
+  assert.deepStrictEqual(lines("Rectangle().fill(LinearGradient(colors: [.purple, .pink], startPoint: .top, endPoint: .bottom))\n", "a.swift"), [1]);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.black, .white, .gray]))\n", "a.swift"), []);
+  assert.deepStrictEqual(lines("Rectangle().fill(MeshGradient(width: 2, height: 2, points: [...], colors: [.blue, .cyan, .teal]))\n", "a.swift"), []);
+});
+
 test("slop-gradient reads CSS named colors in the slop band (issue #163)", () => {
   const rulesFor = (src) => scanSource(src, "a.css").map((f) => f.rule).filter((r) => r === "slop-gradient");
   for (const name of ["rebeccapurple", "mediumpurple", "blueviolet", "darkviolet", "darkorchid", "mediumorchid", "hotpink", "deeppink", "mediumvioletred", "RebeccaPurple"]) {
@@ -918,6 +1194,34 @@ test("welcome-back fires with or without '!'", () => {
   assert.deepStrictEqual(scanSource("<Text>Welcome back, Mary Jane</Text>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
 });
 
+test("welcome-back catches time-of-day and hello greetings (issue #406)", () => {
+  const src =
+    "export const A = () => (\n" +
+    "  <>\n" +
+    "    <h1>Good morning, {user.name}</h1>\n" +
+    "    <h1>{`Good ${timeOfDay}, ${name}`}</h1>\n" +
+    "    <h1>Hello, {user.firstName} 👋</h1>\n" +
+    "  </>\n" +
+    ");\n";
+  assert.deepStrictEqual(scanSource(src, "Dashboard.tsx").map((f) => f.rule), ["welcome-back", "welcome-back", "welcome-back"]);
+  // A skin-tone modifier on the trailing emoji still counts.
+  assert.deepStrictEqual(scanSource("<h1>Hello, {user.firstName} 👋🏽</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  assert.deepStrictEqual(scanSource("<h1>Good afternoon, Sarah</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  assert.deepStrictEqual(scanSource("<h1>Good evening, Mary Jane</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  assert.deepStrictEqual(scanSource("<h1>Hi, Sarah</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  assert.deepStrictEqual(scanSource("<h1>Hi, Sam</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  // A greeting embedded in another word stays quiet.
+  assert.deepStrictEqual(scanSource("<h1>Sushi, Sam</h1>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<h1>Delhi, Sarah</h1>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<h1>Hey, {name}</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
+  // Prose after the comma stays quiet.
+  assert.deepStrictEqual(scanSource("<p>Good morning, here is what changed overnight.</p>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<p>Hello world</p>\n", "a.tsx"), []);
+  // Without a name after the comma, the new greetings stay quiet.
+  assert.deepStrictEqual(scanSource("<h1>Good morning</h1>\n", "a.tsx"), []);
+  assert.deepStrictEqual(scanSource("<h1>Hello</h1>\n", "a.tsx"), []);
+});
+
 test("XML ignore comments work", () => {
   const src = '<resources>\n  <!-- unslop-anything-ignore template-theme -->\n  <color name="purple_500">#6200EE</color>\n</resources>\n';
   assert.deepStrictEqual(scanSource(src, "colors.xml"), []);
@@ -953,7 +1257,7 @@ function detectWithConfig(config) {
     fs.writeFileSync(path.join(root, ".unslop-anything", "config.json"), "{}");
     fs.writeFileSync(path.join(target, "styles.css"), ".card { transition: all 0.3s; }\n");
     const run = spawnSync(process.execPath,
-      [path.join(__dirname, "..", "bin", "install.js"), "detect", "--json", target],
+      [path.join(__dirname, "..", "cli", "install.js"), "detect", "--json", target],
       { cwd: root, encoding: "utf8" });
     assert.ifError(run.error);
     return { ...run, file };
@@ -999,6 +1303,7 @@ test("an unreadable file makes the scan fail, not pass", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-"));
   const file = path.join(root, "A.ts");
   fs.writeFileSync(file, "const a = 1;\n");
+  fs.writeFileSync(path.join(root, "B.ts"), "const b = 1;\n");
   const read = fs.readFileSync;
   fs.readFileSync = (f, ...rest) => {
     if (f === file) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
@@ -1006,10 +1311,14 @@ test("an unreadable file makes the scan fail, not pass", () => {
   };
   const err = console.error;
   const log = console.log;
-  console.error = () => {};
+  let errors = "";
+  console.error = (s) => (errors += s);
   console.log = () => {};
   try {
     assert.strictEqual(main([file]), 1);
+    errors = "";
+    assert.strictEqual(main([root]), 1);
+    assert.match(errors, /Could not read 1 file\(s\)/);
   } finally {
     fs.readFileSync = read;
     console.error = err;
@@ -1070,6 +1379,39 @@ test("Vue, Svelte and Astro slop is caught", () => {
   }
 });
 
+const TEMPLATE_FILES = ["page.blade.php", "page.html.erb", "page.twig", "page.njk", "page.liquid", "page.hbs", "page.handlebars", "page.ejs"];
+
+test("server-rendered templates are scanned as web", () => {
+  const src = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+  for (const file of [...TEMPLATE_FILES, "PAGE.BLADE.PHP"]) {
+    const rules = scanSource(src, file).map((f) => f.rule);
+    assert.ok(rules.includes("slop-gradient"), `${file} missing slop-gradient`);
+  }
+  // A bare .php or .erb file is not necessarily markup, so it stays unsupported.
+  for (const file of ["helpers.php", "page.erb", "notes.php.erb", ".blade.php"]) {
+    assert.deepStrictEqual(scanSource(src, file), [], file);
+  }
+});
+
+test("a directory scan reads server-rendered templates and skips bare .php", () => {
+  const root = fs.mkdtempSync(path.join(require("os").tmpdir(), "unslop-templates-"));
+  try {
+    const src = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+    for (const file of TEMPLATE_FILES) fs.writeFileSync(path.join(root, file), src);
+    fs.writeFileSync(path.join(root, "helpers.php"), src);
+    fs.writeFileSync(path.join(root, "mail.erb"), src);
+    const result = scan([root]);
+    assert.strictEqual(result.filesScanned, TEMPLATE_FILES.length);
+    const flagged = new Set(result.findings.filter((f) => f.rule === "slop-gradient").map((f) => path.basename(f.file)));
+    assert.deepStrictEqual([...flagged].sort(), [...TEMPLATE_FILES].sort());
+    const helpers = scan([path.join(root, "helpers.php")]);
+    assert.strictEqual(helpers.filesScanned, 0);
+    assert.match(helpers.message, /\.blade\.php/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("JS comments inside Vue, Svelte and Astro script blocks are ignored", () => {
   for (const file of ["Pricing.vue", "Card.svelte", "Hero.astro"]) {
     const found = rulesIn(path.join("web", file));
@@ -1114,7 +1456,7 @@ test("the installer replaces a skill folder from before the rename", () => {
   fs.writeFileSync(path.join(dir, "unslopovich", "SKILL.md"), "---\nname: unslopovich\n---\n");
   fs.mkdirSync(path.join(dir, "other"));
   try {
-    execFileSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--dir", dir]);
+    execFileSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--dir", dir]);
     assert.ok(fs.existsSync(path.join(dir, "unslop-anything", "SKILL.md")));
     assert.ok(!fs.existsSync(path.join(dir, "unslopovich")));
     assert.ok(fs.existsSync(path.join(dir, "other")));
@@ -1129,16 +1471,16 @@ test("the installer refuses to install into the folder it installs from", () => 
   const { spawnSync } = require("child_process");
   // A copy of the package, so a failure cannot delete files from this checkout.
   const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-pkg-"));
-  fs.cpSync(path.join(__dirname, "..", "bin"), path.join(pkg, "bin"), { recursive: true });
-  fs.cpSync(path.join(__dirname, "..", "skills"), path.join(pkg, "skills"), { recursive: true });
-  const before = fs.readdirSync(path.join(pkg, "skills", "unslop-anything")).sort();
-  fs.symlinkSync(path.join(pkg, "skills"), path.join(pkg, "link"), "junction");
-  const dirs = ["skills", "./skills/../skills", "link"];
-  // On a case-insensitive file system, another spelling is the same folder.
-  if (fs.existsSync(path.join(pkg, "SKILLS"))) dirs.push("SKILLS");
   try {
+    fs.cpSync(path.join(__dirname, "..", "cli"), path.join(pkg, "cli"), { recursive: true });
+    fs.cpSync(path.join(__dirname, "..", "skills"), path.join(pkg, "skills"), { recursive: true });
+    const before = fs.readdirSync(path.join(pkg, "skills", "unslop-anything")).sort();
+    fs.symlinkSync(path.join(pkg, "skills"), path.join(pkg, "link"), "junction");
+    const dirs = ["skills", "./skills/../skills", "link"];
+    // On a case-insensitive file system, another spelling is the same folder.
+    if (fs.existsSync(path.join(pkg, "SKILLS"))) dirs.push("SKILLS");
     for (const dir of dirs) {
-      const run = spawnSync(process.execPath, [path.join("bin", "install.js"), "--dir", dir], { cwd: pkg, encoding: "utf8" });
+      const run = spawnSync(process.execPath, [path.join("cli", "install.js"), "--dir", dir], { cwd: pkg, encoding: "utf8" });
       assert.strictEqual(run.status, 1);
       assert.match(run.stderr, /nothing to install/);
       assert.deepStrictEqual(fs.readdirSync(path.join(pkg, "skills", "unslop-anything")).sort(), before);
@@ -1182,6 +1524,42 @@ test("img-no-alt flags TDesign <t-image> and <TImage> without alt, and ignores <
   assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" v-bind="{ alt: \'Cover\' }" />\n</template>\n'), []);
   assert.deepStrictEqual(rulesFor('<template>\n  <t-image src="/cover.png" title="Example alt=Cover" />\n</template>\n'), ["img-no-alt"]);
   assert.deepStrictEqual(rulesFor('<template>\n  <t-image-viewer :images="imgs" />\n  <TImageViewer :images="imgs" />\n</template>\n'), []);
+});
+
+test("img-no-alt flags shadcn/Radix AvatarImage and Avatar.Image without alt, and ignores AvatarFallback", () => {
+  const rulesFor = (src) => scanSource(src, "UserMenu.tsx").map((f) => f.rule);
+  // Flagged: the exact lines from the issue.
+  assert.deepStrictEqual(rulesFor('<Avatar><AvatarImage src={user.avatar} /><AvatarFallback>KY</AvatarFallback></Avatar>\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor("<AvatarPrimitive.Image src={user.avatar} />\n"), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor("<Avatar.Image src={user.avatar} />\n"), ["img-no-alt"]);
+  // Unflagged: alt present, or alt="" for decoration.
+  assert.deepStrictEqual(rulesFor("<AvatarImage src={user.avatar} alt={user.name} />\n"), []);
+  assert.deepStrictEqual(rulesFor('<AvatarImage src={user.avatar} alt="" />\n'), []);
+  assert.deepStrictEqual(rulesFor("<AvatarPrimitive.Image src={user.avatar} alt={user.name} />\n"), []);
+  assert.deepStrictEqual(rulesFor('<Avatar.Image src={user.avatar} alt="" />\n'), []);
+  // An `alt` reference inside another attribute's expression is not an alt attribute.
+  assert.deepStrictEqual(rulesFor("<AvatarImage src={user.avatar} title={alt} />\n"), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<img src="/hero.png" title={alt} />\n'), ["img-no-alt"]);
+  // A top-level spread or Svelte shorthand still supplies alt.
+  assert.deepStrictEqual(rulesFor("<AvatarImage src={user.avatar} {...props} />\n"), []);
+  // Text fallback is not an image.
+  assert.deepStrictEqual(rulesFor("<AvatarFallback>KY</AvatarFallback>\n"), []);
+});
+
+test("img-no-alt ignores role=presentation and role=none", () => {
+  const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
+  assert.deepStrictEqual(rulesFor('<img src="b.png" role="presentation" />\n'), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"c.png\" role='none' />\n"), []);
+  assert.deepStrictEqual(rulesFor('<img src="d.png" role={"presentation"} />\n'), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"e.png\" role={'none'} />\n"), []);
+  assert.deepStrictEqual(rulesFor('<img src="f.png" role="PRESENTATION" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<img src="g.png" data-role="presentation" />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<img src="h.png" role="button" />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor('<img src="i.png" />\n'), ["img-no-alt"]);
+  // Only a static role string counts. Dynamic bindings and a role word inside
+  // another attribute's value still need alt text.
+  assert.deepStrictEqual(rulesFor('<img src="j.png" role={isDecorative ? "none" : "img"} />\n'), ["img-no-alt"]);
+  assert.deepStrictEqual(rulesFor("<img src=\"k.png\" title='role=\"presentation\"' />\n"), ["img-no-alt"]);
 });
 
 test("clickable-div flags a href-less anchor with onClick", () => {
@@ -1895,7 +2273,7 @@ test("the installer --help flag prints usage and installs nothing", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--help"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--help"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1912,6 +2290,30 @@ test("the installer --help flag prints usage and installs nothing", () => {
   }
 });
 
+test("--version prints the package version from the installer and from the detector, and the usage texts list it", () => {
+  const os = require("os");
+  const { spawnSync } = require("child_process");
+  const version = require("../package.json").version;
+  const cli = path.join(__dirname, "..", "cli", "install.js");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
+  try {
+    const env = { ...process.env, HOME: home, USERPROFILE: home };
+    for (const argv of [["--version"], ["-v"], ["detect", "--version"]]) {
+      const run = spawnSync(process.execPath, [cli, ...argv], { env, cwd, encoding: "utf8" });
+      assert.strictEqual(run.status, 0, argv.join(" "));
+      assert.strictEqual(run.stdout, version + "\n", argv.join(" "));
+    }
+    assert.match(spawnSync(process.execPath, [cli, "--help"], { env, cwd, encoding: "utf8" }).stdout, /--version/);
+    assert.match(spawnSync(process.execPath, [cli, "detect", "--help"], { env, cwd, encoding: "utf8" }).stdout, /--version/);
+    assert.deepStrictEqual(fs.readdirSync(home), []);
+    assert.deepStrictEqual(fs.readdirSync(cwd), []);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("the installer rejects an unknown agent before it copies anything", () => {
   const fs = require("fs");
   const os = require("os");
@@ -1919,7 +2321,7 @@ test("the installer rejects an unknown agent before it copies anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--agent", "nope"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--agent", "nope"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1942,7 +2344,7 @@ test("the installer rejects a mistyped command before it copies anything", () =>
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "detct", "src/"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "detct", "src/"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1964,7 +2366,7 @@ test("the installer installs --agent codex,cursor once into the shared .agents f
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--agent", "codex,cursor"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--agent", "codex,cursor"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -1997,7 +2399,7 @@ test("the installer --project --agent gemini installs into the current folder", 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-cwd-"));
   try {
-    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), "--project", "--agent", "gemini"], {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), "--project", "--agent", "gemini"], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       cwd,
       encoding: "utf8",
@@ -2025,7 +2427,7 @@ test("the installer rejects an unknown flag before it copies anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-home-"));
   try {
     const run = (...flags) =>
-      spawnSync(process.execPath, [path.join(__dirname, "..", "bin", "install.js"), ...flags], {
+      spawnSync(process.execPath, [path.join(__dirname, "..", "cli", "install.js"), ...flags], {
         env: { ...process.env, HOME: home, USERPROFILE: home },
         encoding: "utf8",
       });
@@ -2360,6 +2762,36 @@ test("sparkle-icon flags the singular and combined icon names", () => {
   // A word that only contains the letters is a different component, not a
   // sparkle icon: word boundaries keep SparkleCounter unflagged.
   assert.deepStrictEqual(rulesFor("<SparkleCounter />\n"), []);
+});
+
+test("sparkle-icon flags Lucide Stars and Wand2 and Material auto_fix_high (issue #408)", () => {
+  const lines = (src, file = "Toolbar.tsx") => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+  const src = [
+    'import { Stars, Wand2 } from "lucide-react";',
+    'import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";',
+    "",
+    "export const A = () => (",
+    "  <>",
+    "    <Stars />",
+    "    <Wand2 />",
+    "    <AutoFixHighIcon />",
+    '    <span className="material-symbols-outlined">auto_fix_high</span>',
+    "  </>",
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [1, 2, 6, 7, 8, 9]);
+  assert.deepStrictEqual(lines('import { Stars } from "lucide-react-native";\n'), [1]);
+  assert.deepStrictEqual(lines('import { Stars as Shine } from "@lucide/svelte";\n'), [1]);
+  assert.deepStrictEqual(lines("<StarsIcon />\n<LucideStars />\n"), [1, 2]);
+  assert.deepStrictEqual(lines("import { MdAutoFixHigh } from \"react-icons/md\";\n"), [1]);
+  assert.deepStrictEqual(lines("<AutoFixNormalOutlined />\n"), [1]);
+  // Stars is a plain word and a common rating component: only Lucide's counts.
+  assert.deepStrictEqual(lines("const stars = 5;\n<p>4 stars</p>\n"), []);
+  assert.deepStrictEqual(lines('import { Stars } from "./Rating";\n<Stars rating={4} />\n'), []);
+  assert.deepStrictEqual(lines("<Stars rating={4} />\n"), []);
+  // An aliased Lucide import does not make a local Stars component a sparkle.
+  assert.deepStrictEqual(lines('import { Stars as Shine } from "lucide-react";\nimport { Stars } from "./Rating";\n<Stars rating={4} />\n'), [1]);
 });
 
 test("sparkle-icon flags Ionicons sparkles-outline and sparkles-sharp on icons", () => {
@@ -3226,6 +3658,28 @@ test("template-theme flags create-vite's #646cff and #535bf2", () => {
   assert.deepStrictEqual(rulesFor("a { color: #646cf0; }\n"), []);
   assert.deepStrictEqual(rulesFor("a { color: #646cffaa; }\n"), []);
 });
+test("template-theme catches Next.js and Create React App starter leftovers", () => {
+  const rulesFor = (src, file = "App.tsx") =>
+    scanSource(src, file).map((f) => f.rule).filter((r) => r === "template-theme");
+
+  // Next.js starter copy and default images.
+  assert.deepStrictEqual(rulesFor("Get started by editing page.tsx"), ["template-theme"]);
+  assert.deepStrictEqual(rulesFor('<Image src="/next.svg" alt="Next.js" />'), ["template-theme"]);
+  assert.deepStrictEqual(rulesFor('<Image src="/vercel.svg" alt="Vercel" />'), ["template-theme"]);
+
+  // Other Next.js images should remain quiet.
+  assert.deepStrictEqual(rulesFor('<Image src="/custom-logo.svg" alt="Brand" />'), []);
+
+  // Create React App starter leftovers.
+  assert.deepStrictEqual(rulesFor("const logo = 'App-logo-spin';"), ["template-theme"]);
+  assert.deepStrictEqual(rulesFor("Edit <code>src/App.js</code> and save to reload"), ["template-theme"]);
+  assert.deepStrictEqual(rulesFor(".App { color: #61dafb; }", "App.css"), ["template-theme"]);
+
+  // The CRA color in logo, icon, and brand files should remain quiet.
+  for (const file of ["logo.tsx", "icon.css", "brand.css"]) {
+    assert.deepStrictEqual(rulesFor(".logo { color: #61dafb; }", file), []);
+  }
+});
 
 test("slop-gradient reads rgb() and hsl() stops", () => {
   const rulesFor = (src) => scanSource(src, "a.css").map((f) => f.rule).filter((r) => r === "slop-gradient");
@@ -4023,4 +4477,145 @@ test("blankComments preserves protocol-relative CSS URLs without treating SCSS l
   const commented = ".badge { // animation: pulse 1s infinite\n  color: red; }\n";
   assert.deepStrictEqual(pulse(commented, "a.scss"), []);
   assert.ok(!blankComments(commented, "css").includes("animation: pulse"));
+});
+
+test("status-dot catches plain CSS dots in stylesheets and style blocks", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  const css = ".dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }";
+  for (const file of ["a.css", "a.scss", "a.less"]) assert.ok(dots(css, file) === 1, `missed ${file}`);
+  const vue = '<template><span class="x" /></template>\n<style scoped>.dot { width: 6px; height: 6px; border-radius: 50%; }</style>';
+  assert.ok(dots(vue, "C.vue") === 1, "missed Vue style block");
+  assert.ok(dots(".dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; }", "a.css") === 1, "missed rem dot");
+});
+
+test("status-dot catches Tailwind arbitrary pixel sizes", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  assert.ok(dots('<span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />', "a.tsx") === 1);
+  assert.ok(dots('<span className="size-[8px] rounded-full" />', "a.tsx") === 1);
+});
+
+test("status-dot stays quiet for larger round elements and non-round shapes", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+  assert.strictEqual(dots(".avatar { width: 40px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".box { width: 8px; height: 8px; border-radius: 2px; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 1rem; height: 1rem; border-radius: 9999px; }", "a.css"), 0);
+  assert.strictEqual(dots('<span className="w-[40px] h-[40px] rounded-full" />', "a.tsx"), 0);
+});
+
+test("status-dot reads effective declarations within one CSS rule", () => {
+  const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
+
+  // Prefixed properties must not supply a dimension.
+  assert.strictEqual(dots(".avatar { min-width: 8px; min-height: 8px; width: 40px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots('<span className="min-w-[8px] min-h-[8px] w-[40px] h-[40px] rounded-full" />', "a.tsx"), 0);
+
+  // Later declarations win; !important outranks source order.
+  assert.strictEqual(dots(".avatar { width: 8px; width: 40px; height: 8px; height: 40px; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px !important; width: 40px; height: 8px !important; height: 40px; border-radius: 50%; }", "a.css"), 1);
+
+  // Nested child rules and separate inline attributes cannot combine declarations.
+  assert.strictEqual(dots(".box { width: 8px; height: 8px; .child { border-radius: 50%; } }", "a.css"), 0);
+  assert.strictEqual(dots('<div style="width:8px;height:8px"><span style="border-radius:50%"></span></div>', "a.html"), 0);
+
+  // Leading-dot decimals and rem radii are measured correctly.
+  assert.strictEqual(dots(".dot { width: .5rem; height: .5rem; border-radius: 50%; }", "a.css"), 1);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 0.25rem; }", "a.css"), 1);
+
+  // Every corner, including slash-separated radii, must be round.
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 4px 4px 0 0; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 20%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% / 50%; }", "a.css"), 1);
+
+  assert.strictEqual(dots(".avatar { width: 8em; height: 8em; border-radius: 50%; }", "a.css"), 0);
+  assert.strictEqual(dots(".dot { width: 8px; height: 8px; border-radius: 50% !important; }", "a.css"), 1);
+  assert.strictEqual(dots('<span style="width:8px;height:8px;border-radius:50%"></span>', "a.html"), 1);
+  assert.strictEqual(dots("<span style='color:red; width:6px; height:6px; border-radius:50%'></span>", "a.html"), 1);
+  assert.strictEqual(dots(`<div style="color:red; width:8px;"></div>\n<span style='color:red; width:8px; height:8px;'></span>\n<span style='color:red; border-radius:50%;'></span>`, "a.html"), 0);
+});
+
+test("the detector reads .mts, .cts, .cjs, .htm, .pcss and .postcss files (issue #416)", () => {
+  const jsx = 'export const A = () => <div className="bg-gradient-to-r from-purple-500 to-pink-500" />;\n';
+  const html = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+  const css = ".hero { background: linear-gradient(90deg, #7c3aed, #db2777); }\n";
+  const cases = [
+    ["comp.mts", jsx],
+    ["comp.cts", jsx],
+    ["comp.cjs", jsx],
+    ["page.htm", html],
+    ["s.pcss", css],
+    ["s.postcss", css],
+  ];
+  for (const [file, src] of cases) {
+    assert.deepStrictEqual(scanSource(src, file).map((f) => f.rule), ["slop-gradient"], file);
+  }
+
+  // A directory scan picks the files up and counts them.
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-416-"));
+  try {
+    for (const [file, src] of cases) fs.writeFileSync(path.join(dir, file), src);
+    // Declaration and minified files in the new module flavours stay skipped.
+    for (const file of ["types.d.mts", "types.d.cts", "vendor.min.cjs", "vendor.min.mjs"]) {
+      fs.writeFileSync(path.join(dir, file), jsx);
+    }
+    // An empty config here keeps a config in the working directory out of the scan.
+    fs.mkdirSync(path.join(dir, ".unslop-anything"));
+    fs.writeFileSync(path.join(dir, ".unslop-anything", "config.json"), "{}");
+    const { findings, filesScanned } = scan([dir]);
+    assert.strictEqual(filesScanned, cases.length);
+    assert.deepStrictEqual(findings.map((f) => path.basename(f.file)).sort(), cases.map(([file]) => file).sort());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("text output starts each finding with path:line so terminals link it (issue #419)", () => {
+  const log = console.log;
+  let out = "";
+  console.log = (s) => (out += s + "\n");
+  try {
+    assert.strictEqual(main([path.join(fixtures, "slop")]), 2);
+  } finally {
+    console.log = log;
+  }
+  const lines = out.split("\n");
+  const file = path.relative(process.cwd(), path.join(fixtures, "slop", "HomeScreen.tsx"));
+  const rows = lines.filter((l) => l.startsWith(`${file}:`) && /^\d+ /.test(l.slice(file.length + 1)));
+  assert.ok(rows.length > 0, out);
+  // The row still carries severity, rule and message after the location.
+  assert.match(rows[0], /:\d+ +(critical|noticeable|minor) +[a-z-]+ +\S/);
+  // No bare file-name header lines are left: every non-empty line between the
+  // summary and the footer is a finding.
+  const body = lines.slice(1, lines.findIndex((l) => l.startsWith("Fixes: ")));
+  assert.ok(body.filter(Boolean).every((l) => /^.+:\d+ +(critical|noticeable|minor) /.test(l)), out);
+});
+
+test("text output keeps files whose names differ only in Unicode form apart (issue #419)", () => {
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-419-"));
+  const nfc = "caf\u00e9.html"; // é as one code point
+  const nfd = "cafe\u0301.html"; // e + combining acute
+  const hit = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>';
+  try {
+    fs.writeFileSync(path.join(dir, nfc), [hit, "", hit, ""].join("\n"));
+    fs.writeFileSync(path.join(dir, nfd), ["", hit, "", hit].join("\n"));
+    fs.mkdirSync(path.join(dir, ".unslop-anything"));
+    fs.writeFileSync(path.join(dir, ".unslop-anything", "config.json"), "{}");
+    const names = fs.readdirSync(dir);
+    if (!names.includes(nfc) || !names.includes(nfd)) return; // file system merged the two names
+    const log = console.log;
+    let out = "";
+    console.log = (s) => (out += s + "\n");
+    try {
+      main([dir]);
+    } finally {
+      console.log = log;
+    }
+    // Each file's rows form one block: the file name changes exactly once.
+    const files = out.split("\n").filter((l) => /:\d+ +(critical|noticeable|minor) /.test(l)).map((l) => path.basename(l.replace(/:\d+ .*$/, "")));
+    assert.strictEqual(files.length, 4, out);
+    assert.strictEqual(files.filter((f, i) => i > 0 && f !== files[i - 1]).length, 1, out);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

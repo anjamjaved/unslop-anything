@@ -48,8 +48,10 @@ Status colors are for status. If nothing on screen is failing, late, or done, no
 | Web | CSS custom properties for the roles at `:root`, with `prefers-color-scheme` and `color-scheme`. Tables as `<table>` with sticky headers. `<dialog>`, the `popover` attribute, real `<select>`. In a Tailwind or shadcn/ui project, change the theme variables, not each class. |
 | SwiftUI, UIKit | Semantic colors with the accent as the tint; `List` with `.listStyle(.plain)` and separators, `Table` on iPad and Mac. |
 | Jetpack Compose | A `ColorScheme` with neutral surfaces and the brand as `primary`; `ListItem` and `HorizontalDivider`, no `Card` per row. |
+| Android Views (XML) | A `Theme.Material3` child theme with neutral surfaces and the brand as `colorPrimary`; lists as `RecyclerView` rows with hairline dividers, no `CardView` per row. |
 | Flutter | A `ColorScheme` with neutral surfaces and the brand as `primary`; `ListTile` with `Divider`, `DataTable` for tabular data. |
 | React Native, Expo | The roles in the project's theme; `FlatList` with a hairline `ItemSeparatorComponent` (`StyleSheet.hairlineWidth`). |
+| Ionic, Capacitor | The roles as Ionic theme variables: `--ion-background-color`, `--ion-text-color`, `--ion-color-primary` for the brand, plus `--ion-background-color-step-*` and `--ion-text-color-step-*` for the neutral ramp; `ion-list` with `lines="full"` instead of cards, `ion-content` without padding tricks. |
 
 ## Do
 

@@ -10,11 +10,12 @@
 // labelling one by one. It measures the rule
 // classifier's accuracy and gives a direct estimate of each theme's share.
 // Output: data/sample.jsonl.gz, data/population.json, data/gold/sample.jsonl.gz,
-//         data/gold/batch-NN.json (what a labeller reads)
+//         data/gold/batch-NN.json (what a labeller reads), data/manifest.json
 
 import { MAX_STARS, LOW_STARS, MIN_WORDS, SAMPLE_PER_APP, SEED, GOLD_PER_PLATFORM, GOLD_FOUR_STAR_PER_PLATFORM, GOLD_BATCH } from "./config.mjs";
-import { dataPath, writeJsonlGz, writeJson, rng, shuffle, hash, log } from "./lib/util.mjs";
-import { corpusApps, corpusRows } from "./lib/corpus.mjs";
+import fs from "node:fs";
+import { dataPath, writeJsonlGz, writeJson, rng, shuffle, hash, reviewKey, log, isMain } from "./lib/util.mjs";
+import { corpusApps, corpusRows, corpusFingerprint, stampCorpus } from "./lib/corpus.mjs";
 
 export const words = (s) => (s.match(/[\p{L}\p{N}']+/gu) || []).length;
 export const normalize = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -34,6 +35,7 @@ export function population(rows) {
 }
 
 async function main() {
+  const fingerprint = corpusFingerprint();
   const sample = [];
   const perApp = [];
   const totals = { corpus: 0, lowRated: 0, fourStar: 0, population: 0 };
@@ -49,7 +51,7 @@ async function main() {
     const weight = take.length ? pop.filter((r) => r.rating <= LOW_STARS).length / take.length : 0;
     for (const r of take) {
       sample.push({
-        key: `s${sample.length}`,
+        key: reviewKey("s", r.id),
         review: { id: r.id, platform, rating: r.rating, title: r.title, text: r.text, date: r.date, country: r.country, sort: r.sort },
         app: appId,
         platform,
@@ -78,7 +80,7 @@ async function main() {
     const drawn = shuffle(everyone[platform][group], rng(SEED ^ hash(`${seedName}:${platform}`))).slice(0, size);
     for (const { r, appId, info } of drawn) {
       gold.push({
-        key: `${prefix}${platform[0]}${gold.length}`,
+        key: reviewKey(`${prefix}${platform[0]}`, r.id),
         set: group,
         review: { id: r.id, platform, rating: r.rating, title: r.title, text: r.text, date: r.date, country: r.country, sort: r.sort },
         app: appId,
@@ -91,12 +93,14 @@ async function main() {
   // Interleave stores and star groups so every labelling batch holds both.
   const order = shuffle(gold, rng(SEED ^ hash("gold:order")));
   writeJsonlGz(dataPath("gold", "sample.jsonl.gz"), order);
+  for (const name of fs.readdirSync(dataPath("gold"))) if (/^batch-\d+\.json$/.test(name)) fs.rmSync(dataPath("gold", name));
   for (let i = 0; i < order.length; i += GOLD_BATCH) {
     const batch = order.slice(i, i + GOLD_BATCH).map((g) => ({ key: g.key, store: g.platform === "apple" ? "App Store" : "Google Play", stars: g.review.rating, title: g.review.title, text: g.review.text }));
     writeJson(dataPath("gold", `batch-${String(i / GOLD_BATCH).padStart(2, "0")}.json`), batch);
   }
   writeJson(dataPath("population.json"), { totals, sampled: sample.length, perApp });
+  stampCorpus("sample", fingerprint);
   log(`corpus ${totals.corpus}, low-rated ${totals.lowRated}, 4-star ${totals.fourStar}, low-rated population ${totals.population}, sample ${sample.length}, reference ${gold.length}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();

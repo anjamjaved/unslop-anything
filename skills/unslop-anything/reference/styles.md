@@ -28,7 +28,7 @@ An unknown name, or `style` with no name: print the table above and ask which on
 2. **Step 2, the platform.** Check the style against the platforms in the scope (see Platforms below) before planning anything.
 3. **Step 9, the direction.** Write the five lines from [treatment.md](treatment.md). Product, Use, the bright spot, and the signature still come from the product. Character comes from the style and the brand together. Under the five lines, list the tokens the style will change and the files they live in. Wait for the user's answer, as in any heavy case.
 4. **Step 10, the source.** Tokens first, because a style is mostly tokens: color roles, type scale, radius, elevation, spacing. Then shared components. Then the scoped screens. Changing a token changes every screen that uses it; say that in the direction, and list the screens outside the scope that will look different.
-5. **Step 12, the record.** Write `Style:` in the chart's Brand section, and the style's waivers under Accepted, with the date. See [chart.md](chart.md).
+5. **Step 12, the record.** Write `Style:` in the chart's Brand section, and the style's waivers under Accepted, with the date. If there is no chart, create `.unslop-anything/chart.md` in the format [chart.md](chart.md) gives, with what you already know (stack, platforms, brand, the style and its waivers), and leave the rest for `chart`. See [chart.md](chart.md).
 
 The triage in [treatment.md](treatment.md) still runs, but a style is a change the user asked for: a healthy screen still gets the style. Friction and truth findings are still fixed first. A style never hides a broken task path behind a new look.
 
@@ -45,7 +45,7 @@ A style sets the system around the brand. It never replaces it.
 ## Platforms
 
 - `material-you` is for Android. `ios-native` is for iOS and iPadOS. Each is that platform's own system, so neither belongs on the other. On a cross-platform app, apply the style to its platform and ask whether the other platform gets its own (`ios-native` for an app styled `material-you`, and the reverse) or keeps what it has. A user who wants one look on both platforms can say so; record it under Accepted, and keep each platform's navigation, back behavior, and system controls anyway.
-- On the web, `material-you` applies tokens and components where the project already uses Material, and the tokens alone otherwise. `ios-native` does not apply to a website; say so and offer `monochrome` or `editorial`. Ionic and Capacitor apps use `mode="ios"` on iOS and `mode="md"` on Android.
+- On the web, `material-you` applies tokens and components where the project already uses Material, and the tokens alone otherwise. `ios-native` does not apply to a website; say so and offer `monochrome` or `editorial`. Ionic and Capacitor apps use `mode="ios"` on iOS and `mode="md"` on Android. Angular Native follows the React Native row, through the project's Angular components, and NativeScript Angular follows the platform's native row (SwiftUI, UIKit on iOS, Jetpack Compose on Android).
 - `monochrome` and `editorial` work on every platform, with each platform's native controls and navigation underneath.
 
 ## What a style cannot do
