@@ -2566,6 +2566,37 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
   const unicodeComment = "const view = <p>d'été</p>; // <Sparkles />\n";
   assert.deepStrictEqual(scanSource(unicodeComment, "Hero.tsx"), []);
 
+  // A quote written directly after a keyword (return'é') opens a string
+  // literal, so later literals are still scanned and trailing comments blanked.
+  for (const literal of ["return'é'", "return'e'", "return's'"]) {
+    const keywordLiteral = `function label(){${literal};}\nconst icon = <Image systemName="wand.and.stars" />;\n`;
+    assert.deepStrictEqual(
+      scanSource(keywordLiteral, "Hero.tsx").map((f) => [f.line, f.rule]),
+      [[2, "sparkle-icon"]],
+      literal,
+    );
+    const keywordComment = `function label(){${literal};} // <Sparkles />\n`;
+    assert.deepStrictEqual(scanSource(keywordComment, "Hero.tsx"), [], literal);
+  }
+
+  // Prose that ends in a keyword stays prose: contractions, and apostrophes
+  // with no closing quote on the same line.
+  for (const prose of ["someone else's café", "the default's fine", "case'in sonucu", "return'ün değeri"]) {
+    const keywordProse = [
+      "export const Screen = () => (",
+      "  <>",
+      `    <p>${prose}</p>`,
+      '    <Image systemName="wand.and.stars" />',
+      "  </>",
+      ");",
+    ].join("\n");
+    assert.deepStrictEqual(
+      scanSource(keywordProse, "Screen.tsx").map((f) => [f.line, f.rule]),
+      [[4, "sparkle-icon"]],
+      prose,
+    );
+  }
+
   // Dart raw strings such as r'é' start with `r` before `'`, which must still
   // open a string literal rather than being skipped as a prose apostrophe.
   const dartRaw = "final label = r'é';\nfinal icon = \"wand.and.stars\"; // Sparkles\n";

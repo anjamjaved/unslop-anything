@@ -250,6 +250,25 @@ function isSaturated(hex) {
 // and Flutter accent swatches (Colors.purpleAccent, ...).
 const SLOP_COLOR_NAME = /(?:\.|Colors\.|Color\.|\b)(?:system)?(purple|deepPurple|indigo|violet|pink|magenta|fuchsia|rebeccapurple|mediumpurple|blueviolet|darkviolet|darkorchid|mediumorchid|hotpink|deeppink|mediumvioletred)(?:Accent)?\b/i;
 
+// Keywords that may be followed directly by a string literal with no space,
+// as in return'é' or case'x':.
+const KEYWORD_BEFORE_STRING = /(?:^|[^\p{L}\p{M}\p{N}_$])(?:return|typeof|case|throw|do|else|in|of|void|yield|await|import|from|default|delete)$/u;
+// English contraction and possessive endings, as in case's or else'd.
+const CONTRACTION_SUFFIX = /^(?:s|t|d|m|re|ve|ll)(?![\p{L}\p{M}\p{N}_$'])/iu;
+
+// True when the apostrophe at `i` opens a string literal written directly
+// after a keyword (return'é'). Prose that happens to end in a keyword stays
+// prose: contractions (someone else's) and apostrophes with no closing quote
+// on the same line (case'in) are not string openings.
+function isKeywordStringOpening(text, i) {
+  if (!KEYWORD_BEFORE_STRING.test(text.slice(Math.max(0, i - 8), i))) return false;
+  if (CONTRACTION_SUFFIX.test(text.slice(i + 1, i + 5))) return false;
+  const close = text.indexOf("'", i + 1);
+  if (close === -1) return false;
+  const newline = text.indexOf("\n", i + 1);
+  return newline === -1 || close < newline;
+}
+
 // True when the apostrophe at `i` sits inside prose (JSX/HTML text such as
 // Don't, café's, d'été, İzmir'in, including NFD combining marks and surrogate
 // pairs) rather than opening or closing a single-quoted string literal.
@@ -257,7 +276,8 @@ function isProseApostrophe(text, i) {
   return (
     text[i] === "'" &&
     /[\p{L}\p{M}]$/u.test(text.slice(Math.max(0, i - 2), i)) &&
-    /^\p{L}/u.test(text.slice(i + 1, i + 3))
+    /^\p{L}/u.test(text.slice(i + 1, i + 3)) &&
+    !isKeywordStringOpening(text, i)
   );
 }
 
