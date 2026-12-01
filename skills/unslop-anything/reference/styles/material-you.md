@@ -52,7 +52,7 @@ Generate the scheme from the seed with Material Theme Builder, which exports Com
 
 | Stack | Use |
 |---|---|
-| Jetpack Compose | `MaterialTheme(colorScheme, typography, shapes)`. `dynamicLightColorScheme` and `dynamicDarkColorScheme` on API 31 and later, the seeded scheme below that. `Scaffold`, `TopAppBar` with a scroll behavior, `NavigationBar` or `NavigationSuiteScaffold`, `FilledButton`, `FilledTonalButton`, `OutlinedButton`, `FloatingActionButton`, `ListItem`, `SearchBar`, `ModalBottomSheet`, `SnackbarHost`. |
+| Jetpack Compose | `MaterialTheme(colorScheme, typography, shapes)`. `dynamicLightColorScheme` and `dynamicDarkColorScheme` on API 31 and later, the seeded scheme below that. `Scaffold`, `TopAppBar` with a scroll behavior, `NavigationBar` or `NavigationSuiteScaffold`, `Button` (the filled one), `FilledTonalButton`, `OutlinedButton`, `FloatingActionButton`, `ListItem`, `SearchBar`, `ModalBottomSheet`, `SnackbarHost`. |
 | Android Views | `Theme.Material3.DayNight` and its `NoActionBar` variant, `DynamicColors.applyToActivitiesIfAvailable`, `MaterialButton` styles, `BottomNavigationView` or `NavigationRailView`, `MaterialToolbar`. |
 | Flutter | `ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: brand))`; Material 3 is the default since Flutter 3.16. `NavigationBar`, `FilledButton`, `FilledButton.tonal`, `SegmentedButton`, `SearchBar`, `ListTile`, `showModalBottomSheet`. Wallpaper color needs the `dynamic_color` package; ask before adding it. |
 | React Native, Expo | `react-native-paper` 5 implements Material 3 if the project has it; ask before adding it. Without it, put the roles and type scale in the project's theme and use `Pressable` with `android_ripple`. |

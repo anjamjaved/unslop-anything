@@ -1,3 +1,7 @@
+body {
+  font-family: 'Inter', sans-serif;
+}
+
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.12em;
