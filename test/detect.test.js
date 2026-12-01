@@ -1702,6 +1702,18 @@ test("clickable-div flags a href-less anchor with onClick", () => {
   assert.deepStrictEqual(findingsFor('<a onClick={go} tabIndex={0}>Go</a>\n').map((f) => f.rule), ["clickable-div"]);
 });
 
+test("clickable-div treats an Angular anchor with routerLink like one with href (issue #464)", () => {
+  const lines = (src) => scanSource(src, "nav.component.html").filter((f) => f.rule === "clickable-div").map((f) => f.line);
+  // RouterLink sets href on the <a> at render time, so it is a real link.
+  assert.deepStrictEqual(lines('<a routerLink="/settings" (click)="track()">Settings</a>\n'), []);
+  assert.deepStrictEqual(lines(`<a [routerLink]="['/users', id]" (click)="track()">User</a>\n`), []);
+  // Only routerLink itself counts: routerLinkActive and data-routerLink do not set href.
+  assert.deepStrictEqual(lines('<a routerLinkActive="active" (click)="go()">Go</a>\n'), [1]);
+  assert.deepStrictEqual(lines('<a data-routerLink="/x" (click)="go()">Go</a>\n'), [1]);
+  // A div gets no href from routerLink, so it still fires.
+  assert.deepStrictEqual(lines('<div routerLink="/x" (click)="go()">Go</div>\n'), [1]);
+});
+
 test("clickable-div requires both an interactive role and tabIndex on div/span/li/td/tr/img", () => {
   const rulesFor = (src, file = "a.tsx") =>
     scanSource(src, file)
