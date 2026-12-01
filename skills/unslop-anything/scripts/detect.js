@@ -2068,7 +2068,17 @@ const rules = [
       // rule is dropped, and likewise a prefixed declaration that follows the
       // standard one, so the pair counts once in either order. A lone
       // prefixed declaration still counts.
+      // Flutter's `BackdropFilter(filter: ImageFilter.blur(...))` is one
+      // surface (#465): the blur that is a BackdropFilter's filter is dropped.
+      const backdrops = all
+        .filter((m) => m[0] === "BackdropFilter(")
+        .map((m) => [m.index, closeOf(code, m.index + m[0].length - 1)]);
       const surfaces = all.filter((m) => {
+        if (
+          m[0] === "ImageFilter.blur" &&
+          /\bfilter:\s*(?:\w+\.)?$/.test(code.slice(Math.max(0, m.index - 100), m.index)) &&
+          backdrops.some(([start, end]) => m.index > start && m.index < end)
+        ) return false;
         if (/supports-\[$|@supports\b[^{};]*$/.test(code.slice(Math.max(0, m.index - 300), m.index))) return false;
         if (code.slice(m.index - 8, m.index) === "-webkit-") {
           return !/(?<!-webkit-)backdrop-filter\s*:(?!\s*none\b)[^{}<]*$/.test(code.slice(0, m.index - 8));

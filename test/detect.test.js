@@ -3462,6 +3462,27 @@ test("glass-everywhere counts a -webkit-backdrop-filter next to backdrop-filter 
   assert.deepStrictEqual(scanSource(mixed, "glass.css").map((f) => f.rule), ["glass-everywhere"]);
 });
 
+test("glass-everywhere counts a BackdropFilter and its ImageFilter.blur once (issue #465)", () => {
+  const surface = "BackdropFilter(filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: header),";
+  assert.deepStrictEqual(scanSource([surface, surface].join("\n"), "glass.dart"), []);
+  assert.deepStrictEqual(
+    scanSource([surface, surface, surface].join("\n"), "glass.dart").map((f) => f.rule),
+    ["glass-everywhere"],
+  );
+
+  // Prefixed import, with the filter on its own line.
+  const prefixed = "BackdropFilter(\n  filter: ui.ImageFilter.blur(sigmaX: 10),\n  child: header,\n),";
+  assert.deepStrictEqual(scanSource([prefixed, prefixed].join("\n"), "glass.dart"), []);
+
+  // A blur outside a BackdropFilter's filter is still its own surface.
+  const own = "ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 4), child: photo),";
+  const nested = `BackdropFilter(filter: ImageFilter.blur(sigmaX: 10), child: ${own}),`;
+  assert.deepStrictEqual(
+    scanSource([nested, surface].join("\n"), "glass.dart").map((f) => f.rule),
+    ["glass-everywhere"],
+  );
+});
+
 test("tracked-caps-label catches leading-dot Tailwind tracking and rem letter-spacing", () => {
   assert.deepStrictEqual(
     scanSource('<p className="uppercase tracking-[.2em]">Features</p>', "Eyebrow.tsx").map((f) => f.rule),
