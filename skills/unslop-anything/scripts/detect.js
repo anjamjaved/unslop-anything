@@ -1761,6 +1761,60 @@ const rules = [
     },
   },
   {
+    id: "entrance-everywhere",
+    family: "motion",
+    severity: "minor",
+    stacks: ["js", "web"],
+    message: "Every section fades and slides in on mount (first one in this file).",
+    fix: "Let content be there when the page loads. Keep an entrance for what really appears: a dialog, a toast, a menu, or one hero.",
+    find({ code }) {
+      // Reported once per file, like glass-everywhere: one entrance is a
+      // choice, the same one on three or more blocks is a habit.
+      const hits = [];
+      // Children of <AnimatePresence> really appear and leave, so they do not count.
+      const presence = [...matches(/<AnimatePresence\b[\s\S]*?<\/AnimatePresence\s*>/, code)].map((m) => [m.index, m.index + m[0].length]);
+      // Framer Motion / Motion: <motion.div> or <m.div> whose initial={{ ... }}
+      // has opacity: 0 and a non-zero x or y. initial={false} and variant
+      // names do not match.
+      for (const m of matches(/<(?:motion|m)\.\w+\b/, code)) {
+        if (presence.some(([a, b]) => m.index > a && m.index < b)) continue;
+        // The opening tag ends at the first `>` outside braces.
+        let end = m.index + m[0].length;
+        for (let depth = 0; end < code.length && !(code[end] === ">" && depth === 0); end++) {
+          if (code[end] === "{") depth++;
+          else if (code[end] === "}") depth--;
+        }
+        const initial = /\binitial=\{\s*\{([^{}]*)\}\s*\}/.exec(code.slice(m.index, end));
+        if (!initial) continue;
+        // Split into key/value pairs so `y: 0` and `y:0` read the same.
+        const props = {};
+        for (const pair of initial[1].split(",")) {
+          const colon = pair.indexOf(":");
+          if (colon > 0) props[pair.slice(0, colon).trim().replace(/^["'`]|["'`]$/g, "")] = pair.slice(colon + 1).trim();
+        }
+        const zero = (v) => /^["'`]?-?(?:0+(?:\.0*)?|\.0+)(?:px|%|r?em|vh|vw)?["'`]?$/.test(v);
+        const offset = (v) => v !== undefined && v !== "" && !zero(v);
+        if (props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y))) hits.push(m.index);
+      }
+      // AOS: data-aos="fade-*" or data-aos="slide-*".
+      for (const m of matches(/\bdata-aos\s*=\s*\{?\s*["'`](?:fade|slide)-[\w-]*["'`]/, code)) hits.push(m.index);
+      // tailwindcss-animate / tw-animate-css: animate-in with fade-in and
+      // slide-in-from-* in one class string. Only unprefixed classes count,
+      // so data-[state=open]:animate-in on dialog and menu parts stays quiet.
+      // The class string is the run of text between quote marks around each
+      // animate-in, so an apostrophe in JSX text or a second string on the
+      // line cannot shift which quotes pair up.
+      for (const m of matches(/(?<![^\s"'`])animate-in(?![^\s"'`])/, code)) {
+        const start = Math.max(...["\"", "'", "`", "\n"].map((q) => code.lastIndexOf(q, m.index)));
+        const ends = ["\"", "'", "`", "\n"].map((q) => code.indexOf(q, m.index)).filter((i) => i >= 0);
+        const str = code.slice(start + 1, ends.length ? Math.min(...ends) : code.length);
+        const cls = (name) => new RegExp(`(?<![^\\s])${name}(?![^\\s])`).test(str);
+        if (cls("fade-in(?:-\\d+)?") && cls("slide-in-from-(?:top|bottom|left|right|start|end)(?:-[\\w.]+|-\\[[^\\]\\s]+\\])?")) hits.push(start + 1);
+      }
+      return hits.length >= 3 ? [Math.min(...hits)] : [];
+    },
+  },
+  {
     id: "unverified-claim",
     family: "truthfulness",
     severity: "noticeable",
