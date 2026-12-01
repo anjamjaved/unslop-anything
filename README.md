@@ -152,6 +152,7 @@ The biggest bucket is the one no design review can see: you can't read a bug or 
 The chart lives in `.unslop-anything/chart.md`. It's where you tell the doctor that the gradient is the brand, so it stops bringing it up.
 
 ## The detector
+New here? Read [CONTRIBUTING.md](CONTRIBUTING.md) before fixing a rule or adding one.
 
 Thirty-three rules that read SwiftUI, UIKit, Compose, Android XML, React Native, Flutter, Ionic, React, Vue, Svelte, Astro, HTML, CSS, and Tailwind classes. No model, no network, no dependencies. The skill runs it for you, and it works on its own too:
 
