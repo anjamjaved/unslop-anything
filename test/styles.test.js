@@ -63,14 +63,61 @@ test("style is a command in SKILL.md", () => {
   assert.match(skillMd, /^- `style`: .*reference\/styles\.md/m);
 });
 
+function linkTargets(markdown) {
+  const prose = markdown.replace(/```[\s\S]*?```/g, "").replace(/(`+)[^\n]*?\1/g, "");
+  return [
+    ...[...prose.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g)].map((m) => m[1]),
+    ...[...prose.matchAll(/^ {0,3}\[[^\]\n]+\]:\s*<?([^\s>]+)>?/gm)].map((m) => m[1]),
+    ...[...prose.matchAll(/<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((m) => m[1] ?? m[2]),
+  ];
+}
+
+function existsWithExactCase(file) {
+  const rel = path.relative(root, file);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return fs.existsSync(file);
+  let dir = root;
+  for (const part of rel.split(path.sep).filter(Boolean)) {
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return false;
+    }
+    if (!names.includes(part)) return false;
+    dir = path.join(dir, part);
+  }
+  return true;
+}
+
+test("the link checker reads inline, reference and HTML links and skips code", () => {
+  const sample = [
+    '[a](one.md) and [b](two.md#part) and [c](three.md "Title") and [d](<four.md>)',
+    '[ref][r] and [r2]\n\n[r]: five.md\n  [r2]: six.md "T"',
+    '<a href="seven.md">x</a> <img src=\'eight.png\' alt="y"> <img alt="z" src="nine.png">',
+    "Use `[x](inline.md)` and ``[y](double.md)`` for links.",
+    "```\n[x](fenced.md)\n[z]: fenced2.md\n```",
+    "[`code`](ten.md)",
+  ].join("\n");
+  assert.deepStrictEqual(linkTargets(sample).sort(), [
+    "eight.png", "five.md", "four.md", "nine.png", "one.md", "seven.md", "six.md", "ten.md", "three.md", "two.md#part",
+  ]);
+});
+
+test("a link must match the case of the file name", () => {
+  assert.ok(existsWithExactCase(path.join(root, "README.md")));
+  assert.ok(existsWithExactCase(path.join(skill, "reference", "styles.md")));
+  assert.ok(!existsWithExactCase(path.join(root, "readme.md")));
+  assert.ok(!existsWithExactCase(path.join(skill, "Reference", "styles.md")));
+  assert.ok(!existsWithExactCase(path.join(root, "no-such-file.md")));
+});
+
 test("relative links in the skill and the gallery resolve", () => {
   const files = [...markdownFiles(skill), path.join(gallery, "README.md"), path.join(root, "README.md")];
   for (const file of files) {
-    const text = read(file).replace(/```[\s\S]*?```/g, "");
-    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
-      if (/^(https?:|mailto:|#)/.test(target)) continue;
-      const resolved = path.resolve(path.dirname(file), target.split("#")[0]);
-      assert.ok(fs.existsSync(resolved), `${path.relative(root, file)} links to missing ${target}`);
+    for (const target of linkTargets(read(file))) {
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target)) continue;
+      const resolved = path.resolve(path.dirname(file), decodeURIComponent(target.split("#")[0].split("?")[0]));
+      assert.ok(existsWithExactCase(resolved), `${path.relative(root, file)} links to missing ${target}`);
     }
   }
 });

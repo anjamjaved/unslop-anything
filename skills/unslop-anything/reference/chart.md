@@ -12,7 +12,7 @@
    - Anything off limits: screens, controls, flows owned by another team.
 3. Write the file in the format below. Keep it under a page.
 
-When it already exists, show what changed in the code since it was written and update only those lines.
+When it already exists, compare it with the code as it is now and update only the lines that no longer match.
 
 ## Format
 
@@ -41,6 +41,10 @@ Visits: on
 ## Off limits
 - <screen or control>: <why>
 ```
+
+## Visits
+
+`Visits: on` is the default, also when the line is missing. `Visits: off` stops the commands from saving a visit. Visits saved earlier stay, and `follow-up` still reads the newest one; with none it runs as `review`. See [report.md](report.md).
 
 ## Styles
 

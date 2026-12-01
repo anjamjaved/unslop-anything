@@ -2,7 +2,7 @@
 
 Read this before the first edit. The diagnosis says what is wrong. This says how to fix it without making a different mess.
 
-The triage, the direction, and the pass order are adapted from [Unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed CC BY 4.0. The neighbor test, the waivers, and the fresh-context reviewer are adapted from [Hallmark](https://github.com/Nutlope/hallmark) (MIT).
+The triage, the direction, and the pass order are adapted from [Unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed CC BY 4.0. The neighbor test, the waivers, and the fresh-context reviewer are adapted from [Hallmark](https://github.com/Nutlope/hallmark) (MIT). The fix-cost ladder and the high-on-sight list in [report.md](report.md) are adapted from [idnd](https://github.com/agnogad/i-dont-know-design) (MIT).
 
 ## How much to change
 
@@ -45,6 +45,8 @@ For visual work on a screen, go in passes and finish each one across the whole s
 ## Rules of the fix
 
 - Remove before adding. Most screens improve by losing containers, colors, captions, and copy.
+- When a fix needs code, take the first rung of this ladder that works: delete it, use the platform element, reuse a token the project already has, correct the value, and only then add a new token or wrapper. A fix that adds code where deleting would do is a finding of its own.
+- Prefer undo to a confirmation dialog for an action that can be reversed. A dialog guarding something undoable is a finding; a timed "Undo" in a snackbar or toast is the fix.
 - Keep frequently used controls, gestures, and URLs where users expect them. Ask before moving, removing, or redefining one.
 - Keep business logic, data flow, and analytics unchanged.
 - Ask before changing the navigation structure or the product's visual identity.
