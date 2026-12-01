@@ -292,15 +292,10 @@ function blankComments(text, stack) {
   const blank = (from, to) => {
     for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
   };
-  if (stack === "xml") {
-    for (let i = text.indexOf("<!--"); i !== -1; ) {
-      const close = text.indexOf("-->", i + 4);
-      if (close === -1) break;
-      blank(i, close + 3);
-      i = text.indexOf("<!--", close + 3);
-    }
-    return out.join("");
+  if(stack === "xml") {
+    return blankPairs(text, "<!--", "-->");
   }
+
   let htmlCommentOpen = stack === "web";
   const web = htmlCommentOpen;
   const frontmatter = web ? /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text) : null;
@@ -402,6 +397,47 @@ function blankComments(text, stack) {
     i++;
   }
   return out.join("");
+}
+
+// Issue #472: each template language's own comment syntax, picked by file name.
+const TEMPLATE_COMMENTS = [
+  [[".blade.php"], [["{{--", "--}}"]]],
+  [[".twig", ".njk"], [["{#", "#}"]]],
+  [[".hbs", ".handlebars"], [["{{!--", "--}}"], ["{{!", "}}"]]],
+  [[".ejs", ".html.erb"], [["<%#", "%>"]]],
+];
+
+function blankTemplateComments(text, file) {
+  const name = path.basename(file).toLowerCase();
+  const entry = TEMPLATE_COMMENTS.find(([suffixes]) => suffixes.some((suffix) => name.endsWith(suffix)));
+  if(!entry) {
+    return text;
+  }
+
+  let out = text;
+  for(const [open, close] of entry[1]) {
+    out = blankPairs(out, open, close);
+  }
+
+  return out;
+}
+
+// Blanks every open...close pair, keeping offsets and newlines.
+function blankPairs(text, open, close) {
+  let out = text;
+  let idx = out.indexOf(open);
+  while(idx !== -1) {
+    const end = out.indexOf(close, idx + open.length);
+    if(end === -1) {
+      return out;
+    }
+
+    const stop = end + close.length;
+    out = out.slice(0, idx) + out.slice(idx, stop).replace(/[^\n]/g, " ") + out.slice(stop);
+    idx = out.indexOf(open, stop);
+  }
+
+  return out;
 }
 
 const TRIPLE_QUOTE_STACKS = new Set(["swift", "kotlin", "dart"]);
@@ -3506,7 +3542,7 @@ function scanSource(text, file, options = {}) {
   const stack = options.stack || stackForFile(file);
   if (!stack) return [];
   if (stack === "xml" && !/<(?:LinearLayout|ConstraintLayout|TextView|FrameLayout|RelativeLayout|manifest|application|shape|gradient|resources|androidx\.|android\.support\.)/.test(text)) return [];
-  const code = blankComments(text, stack);
+  const code = blankComments(blankTemplateComments(text, file), stack);
   const starts = lineStarts(text);
   const lines = text.split("\n");
   const ignoreRules = new Set(options.ignoreRules || []);

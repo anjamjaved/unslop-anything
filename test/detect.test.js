@@ -1417,6 +1417,24 @@ test("server-rendered templates are scanned as web", () => {
   }
 });
 
+test("template comments are blanked like HTML comments (issue #472)", () => {
+  const cases = [
+    ["page.blade.php", "{{-- <p>Oops! Something went wrong</p> --}}"],
+    ["page.twig", "{# <p>Oops! Something went wrong</p> #}"],
+    ["page.njk", "{#\n<p>Oops! Something went wrong</p>\n#}"],
+    ["page.hbs", "{{!-- <p>Oops! Something went wrong</p> --}}"],
+    ["page.handlebars", "{{! <p>Oops! Something went wrong</p> }}"],
+    ["page.ejs", "<%# <p>Oops! Something went wrong</p> %>"],
+    ["page.html.erb", "<%# <p>Oops! Something went wrong</p> %>"],
+  ];
+  for(const [file, comment] of cases) {
+    const quiet = scanSource(`${comment}\n<p>Saved.</p>\n`, file).filter((f) => f.rule === "oops-error");
+    assert.deepStrictEqual(quiet, [], file);
+    const loud = scanSource(`${comment}\n<p>Oops! Something went wrong</p>\n`, file).filter((f) => f.rule === "oops-error");
+    assert.deepStrictEqual(loud.map((f) => f.line), [comment.split("\n").length + 1], file);
+  }
+});
+
 test("a directory scan reads server-rendered templates and skips bare .php", () => {
   const root = fs.mkdtempSync(path.join(require("os").tmpdir(), "unslop-templates-"));
   try {
