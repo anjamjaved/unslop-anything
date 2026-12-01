@@ -64,14 +64,15 @@ export const REQUEST_DELAY_MS = 350;
 // Each store was collected until it reached its target, then stopped.
 export const CORPUS = { stopAt: { apple: 2000000, play: 3000000 } };
 
-// Only reviews from the last WINDOW_MONTHS before collection are kept, so an
-// old most-helpful review about a long-gone design does not take a slot.
 // Analysis population: reviews of 4 stars or fewer, with at least 4 words.
 // The headline numbers are about low-rated reviews (3 stars or fewer); 4-star
 // reviews are reported on their own, to show what still bothers people who
 // mostly like an app.
 export const MAX_STARS = 4;
 export const LOW_STARS = 3;
+
+// Only reviews from the last WINDOW_MONTHS before collection are kept, so an
+// old most-helpful review about a long-gone design does not take a slot.
 export const WINDOW_MONTHS = 24;
 export const MIN_WORDS = 4;
 

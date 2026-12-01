@@ -4,10 +4,11 @@
 
 import { population } from "./4-sample.mjs";
 import { classifyByRules } from "./lib/rules.mjs";
-import { dataPath, writeJsonlGz, log } from "./lib/util.mjs";
-import { corpusApps, corpusRows } from "./lib/corpus.mjs";
+import { dataPath, writeJsonlGz, log, isMain } from "./lib/util.mjs";
+import { corpusApps, corpusRows, corpusFingerprint, stampCorpus } from "./lib/corpus.mjs";
 
 async function main() {
+  const fingerprint = corpusFingerprint();
   const out = [];
   for (const info of corpusApps()) {
     for (const r of population(corpusRows(info))) {
@@ -16,7 +17,8 @@ async function main() {
     }
   }
   writeJsonlGz(dataPath("rules.jsonl.gz"), out);
+  stampCorpus("rules", fingerprint);
   log(`labelled ${out.length} reviews by rules (${out.filter((r) => r.english).length} English)`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isMain(import.meta.url)) await main();

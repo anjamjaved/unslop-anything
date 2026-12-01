@@ -1,0 +1,159 @@
+$ node skills/unslop-anything/scripts/detect.js repro/Oops.kt --platform mobile
+2 findings in 1 of 1 files (2 noticeable)
+repro/Oops.kt
+     2  noticeable  oops-error          "Oops" or "Something went wrong": no cause, no next step.
+     3  noticeable  oops-error          "Oops" or "Something went wrong": no cause, no next step.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/oops.js --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Fixed.swift --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/Fixed.swift
+     3  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Fonts.swift --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/Fonts.swift
+     5  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/values/styles.xml --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/values/layout.xml --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/values/layout.xml
+     2  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/clamp.dart --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/clamp.dart
+     2  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Back.swift --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/Back.swift
+     3  noticeable  back-gesture        System back gesture disabled, hidden, or handled the deprecated way.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Hide.swift --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Drawer.kt --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Drawer.tsx --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/eyebrow.ts --platform web
+2 findings in 1 of 1 files (2 minor)
+repro/eyebrow.ts
+     1  minor       tracked-caps-label  Small label in tracked capitals, the eyebrow above every section.
+     2  minor       tracked-caps-label  Small label in tracked capitals, the eyebrow above every section.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/nav.component.html --platform web
+1 findings in 1 of 1 files (1 noticeable)
+repro/nav.component.html
+     1  noticeable  clickable-div       Click handler on a non-interactive element such as a div, span or article. Keyboard and screen reader users cannot reach it.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/nav2.component.html --platform web
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/glass.dart --platform mobile
+1 findings in 1 of 1 files (1 minor)
+repro/glass.dart
+     2  minor       glass-everywhere    Blur and glass used on several surfaces in one file.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Glass2.swift --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Blur.swift --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/sweep.dart --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/sweep.dart
+     2  noticeable  slop-gradient       Purple, indigo, or pink gradient: the default AI palette.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Ell.swift --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/Ell.swift
+     3  noticeable  slop-gradient       Purple, indigo, or pink gradient: the default AI palette.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Layer.swift --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/List.kt --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/List.kt
+     9  noticeable  unvirtualized-list  A list built by mapping items inside a plain scroll container. Every row renders up front.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/list.dart --platform mobile
+1 findings in 1 of 1 files (1 noticeable)
+repro/list.dart
+     4  noticeable  unvirtualized-list  A list built by mapping items inside a plain scroll container. Every row renders up front.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/btn.dart --platform mobile
+1 findings in 1 of 1 files (1 minor)
+repro/btn.dart
+     3  minor       vague-button        Button label that does not say what happens.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Btn.kt --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/Btn.swift --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/app --platform web
+1 findings in 1 of 1 files (1 noticeable)
+repro/app/components/Card.tsx
+     1  noticeable  clickable-div       Click handler on a non-interactive element such as a div, span or article. Keyboard and screen reader users cannot reach it.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/app/components/Story.tsx --platform web
+1 findings in 1 of 1 files (1 noticeable)
+repro/app/components/Story.tsx
+     1  noticeable  clickable-div       Click handler on a non-interactive element such as a div, span or article. Keyboard and screen reader users cannot reach it.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/guarded.css --platform mobile
+Dr. Unslopovich found nothing in 1 files. Suspicious, but fine.
+(exit 0)
+
+$ node skills/unslop-anything/scripts/detect.js repro/unguarded.css --platform mobile
+1 findings in 1 of 1 files (1 minor)
+repro/unguarded.css
+     1  minor       hover-only          Hover behavior in a touch app. Nobody hovers on a phone.
+(exit 2)
+
+$ node skills/unslop-anything/scripts/detect.js repro/scale.dart --platform mobile
+2 findings in 1 of 1 files (2 noticeable)
+repro/scale.dart
+     1  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+     2  noticeable  fixed-text-size     Text that ignores the user's text size setting.
+(exit 2)
+
