@@ -179,6 +179,65 @@ test("a JSX ignore comment on its own line silences the next line", () => {
   assert.deepStrictEqual(scanSource(spaced, "a.tsx"), []);
 });
 
+test("an ignore comment above a multi-line opening tag silences all lines in that opening tag only", () => {
+  const jsxRepro = [
+    "export const Hero = () => (",
+    "  <section>",
+    "    {/* unslop-anything-ignore slop-gradient */}",
+    "    <div",
+    '      onClick={() => handle("a > b")}',
+    '      className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "    >",
+    "      Brand hero",
+    "    </div>",
+    "  </section>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(jsxRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient"), []);
+
+  const parentSectionComment = [
+    "export const Hero = () => (",
+    "  <>",
+    "    {/* unslop-anything-ignore slop-gradient */}",
+    "    <section>",
+    "      <div",
+    '        className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "      >",
+    "        Brand hero",
+    "      </div>",
+    "    </section>",
+    "  </>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(parentSectionComment, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
+    [6],
+  );
+
+  const vueHtmlRepro = [
+    "<template>",
+    "  <!-- unslop-anything-ignore slop-gradient -->",
+    "  <div",
+    '    class="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "  >",
+    "    Brand hero",
+    "  </div>",
+    "</template>",
+  ].join("\n");
+  assert.deepStrictEqual(scanSource(vueHtmlRepro, "Hero.vue").filter((f) => f.rule === "slop-gradient"), []);
+
+  const wrongRuleRepro = [
+    "{/* unslop-anything-ignore img-no-alt */}",
+    "<div",
+    '  className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    ">Hero</div>",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(wrongRuleRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
+    [3],
+  );
+});
+
 test("oops-error ignores log calls and thrown errors", () => {
   // Issue #70: none of these strings reach the user.
   assert.deepStrictEqual(scanSource('console.error("Something went wrong", err);\nthrow new Error("Oops");\n', "a.ts"), []);
