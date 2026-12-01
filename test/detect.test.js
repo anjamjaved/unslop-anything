@@ -4223,4 +4223,41 @@ test("entrance-everywhere flags the same entrance on three or more blocks", () =
   // Classes split over separate strings are not one entrance.
   const split = Array(3).fill('<section className={cn("animate-in", "fade-in", "slide-in-from-top")}>a</section>').join("\n");
   assert.deepStrictEqual(entrances(split, "a.tsx"), []);
+
+  // Nested AnimatePresence: everything inside the outer scope stays quiet,
+  // and the exclusion covers AOS and Tailwind entrances too.
+  const nested = [
+    "<AnimatePresence>",
+    "  <AnimatePresence>{a && <motion.div initial={{ opacity: 0, y: 8 }} />}</AnimatePresence>",
+    "  <motion.div initial={{ opacity: 0, y: 8 }}>a</motion.div>",
+    "  <motion.div initial={{ opacity: 0, y: 8 }}>b</motion.div>",
+    "  <motion.div initial={{ opacity: 0, y: 8 }}>c</motion.div>",
+    '  <section data-aos="fade-up">d</section>',
+    '  <section className="animate-in fade-in slide-in-from-bottom-4">e</section>',
+    "</AnimatePresence>",
+  ].join("\n");
+  assert.deepStrictEqual(entrances(nested, "a.tsx"), []);
+  assert.deepStrictEqual(entrances(`${nested}\n${aos}`, "a.tsx"), [9]);
+
+  // A quoted ">", spaces around "=", and nested fields in initial still count;
+  // a nested y does not stand in for the element's own offset.
+  const written = [
+    '<motion.div title="More > details" initial={{ opacity: 0, y: 20 }}>a</motion.div>',
+    "<motion.div initial = {{ opacity: 0, y: 20 }}>b</motion.div>",
+    "<motion.div initial={{ opacity: 0, y: 20, transition: { duration: 0.5 } }}>c</motion.div>",
+  ].join("\n");
+  assert.deepStrictEqual(entrances(written, "a.tsx"), [1]);
+  const nestedOnly = Array(3).fill("<motion.div initial={{ opacity: 0, transition: { y: 20 } }}>a</motion.div>").join("\n");
+  assert.deepStrictEqual(entrances(nestedOnly, "a.tsx"), []);
+
+  // A class string spread over several lines is one string.
+  const multiline = Array(3).fill('<section\n  className="animate-in\n    fade-in\n    slide-in-from-bottom-4"\n>a</section>').join("\n");
+  assert.deepStrictEqual(entrances(multiline, "a.tsx"), [1]);
+
+  // One element counts once, however many ways it animates.
+  const once = [
+    '<section className="animate-in animate-in animate-in fade-in slide-in-from-bottom-4">a</section>',
+    '<motion.section data-aos="fade-up" className="animate-in fade-in slide-in-from-left" initial={{ opacity: 0, y: 20 }}>b</motion.section>',
+  ].join("\n");
+  assert.deepStrictEqual(entrances(once, "a.tsx"), []);
 });
