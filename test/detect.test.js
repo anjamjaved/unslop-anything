@@ -840,6 +840,26 @@ test("slop-gradient reads oklch() and oklab() stops", () => {
   assert.deepStrictEqual(lines('<div className="bg-linear-to-r from-[oklch(0.7_0.15_180)] to-white" />\n'), []);
 });
 
+test("slop-gradient reads Tailwind v4 bare bg-radial and bg-conic (issue #401)", () => {
+  const lines = (src) => scanSource(src, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  const src = [
+    "export const A = () => (",
+    "  <>",
+    '    <div className="bg-radial from-purple-500 to-pink-500">a</div>',
+    '    <div className="bg-conic from-violet-600 to-fuchsia-500">b</div>',
+    '    <div className="bg-linear-to-r from-purple-500 to-pink-500">c</div>',
+    "  </>",
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [3, 4, 5]);
+  assert.deepStrictEqual(lines('<div className="bg-radial from-zinc-100 to-zinc-300" />\n'), []);
+  assert.deepStrictEqual(lines('<div className="bg-conic from-zinc-100 to-zinc-300" />\n'), []);
+  // bg-linear alone is not a Tailwind class, and a longer name only starts with bg-radial.
+  assert.deepStrictEqual(lines('<div className="bg-linear from-purple-500 to-pink-500" />\n'), []);
+  assert.deepStrictEqual(lines('<div className="bg-radialish from-purple-500 to-pink-500" />\n'), []);
+});
+
 test("slop-gradient reads conic gradients (issue #373)", () => {
   const rulesFor = (src, file = "a.css") => scanSource(src, file).map((f) => f.rule).filter((r) => r === "slop-gradient");
   const flagged = [

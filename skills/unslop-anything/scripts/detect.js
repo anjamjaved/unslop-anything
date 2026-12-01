@@ -1097,8 +1097,8 @@ const rules = [
         const stops = gradientScope(code, m.index, m[0]);
         if ([...hexColors(stops, stack), ...cssFunctionColors(stops), ...flutterColors(stops), ...swiftRgbColors(stops), ...composeColors(stops)].some(isSlopHue) || SLOP_COLOR_NAME.test(stops)) hits.push(m.index);
       }
-      // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500
-      for (const m of matches(/["'`][^"'`\n]*\bbg-(?:gradient|linear|radial|conic)-[^"'`\n]*["'`]/, code)) {
+      // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500, and v4's bare bg-radial / bg-conic.
+      for (const m of matches(/["'`][^"'`\n]*\bbg-(?:(?:gradient|linear)-|(?:radial|conic)(?!\w))[^"'`\n]*["'`]/, code)) {
         // The stops may sit in another string of the same cn(...) / clsx(...) call.
         let scope = m[0];
         const from = Math.max(0, m.index - 400);
