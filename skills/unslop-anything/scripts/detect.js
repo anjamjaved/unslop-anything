@@ -1455,10 +1455,21 @@ const rules = [
       // `...Icon` and `Lucide...` aliases, so ShieldOff or Stars stay quiet.
       // A stroke set on the file's own hand-drawn <svg> or <path> says
       // nothing about the Lucide icons, so those tags are blanked first.
+      // An attribute expression holding JSX (children={<Zap ... />}) is
+      // kept, since the icons inside it carry their own stroke.
       let strokes = code;
-      for (const m of matches(/<(?:svg|path|circle|rect|line|polyline|polygon|ellipse|g|use)(?=[\s/>])/, code)) {
-        const end = tagEnd(code, m.index + 1);
-        if (end !== -1) strokes = strokes.slice(0, m.index) + " ".repeat(end - m.index) + strokes.slice(end);
+      const plainSvg = /<(?:svg|g|path|circle|rect|line|polyline|polygon|ellipse|use|text|tspan|textPath|symbol|marker|defs|clipPath|mask|pattern)(?=[\s/>])/;
+      for (const m of matches(plainSvg, code)) {
+        const kept = [];
+        const end = tagEnd(code, m.index + 1, (open, close) => {
+          if (/<[A-Za-z]/.test(code.slice(open, close))) kept.push([open, close]);
+        });
+        if (end === -1) continue;
+        let blank = " ".repeat(end - m.index);
+        for (const [open, close] of kept) {
+          blank = blank.slice(0, open - m.index) + code.slice(open, close) + blank.slice(close - m.index);
+        }
+        strokes = strokes.slice(0, m.index) + blank + strokes.slice(end);
       }
       if (/(?<![\w-])(?:strokeWidth|stroke-width|absoluteStrokeWidth)(?![\w-])/.test(strokes)) return [];
       const feature = /^(?:Lucide)?(Zap|Rocket|Shield|ShieldCheck|Star|Heart|TrendingUp|Users|Globe|Lock|Target|Award|Layers|Cpu|BarChart3|ChartBar|CheckCircle|CircleCheck)(?:Icon)?$/;

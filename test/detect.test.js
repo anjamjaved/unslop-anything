@@ -4174,6 +4174,20 @@ test("default-lucide flags three stock feature icons once, on the import line", 
     "",
   ].join("\n");
   assert.deepStrictEqual(rulesFor(custom).map((f) => f.line), [1]);
+  const label = custom.replace("</svg>", '  <text x="2" y="20" strokeWidth={2}>Logo</text>\n  </svg>');
+  assert.deepStrictEqual(rulesFor(label).map((f) => f.line), [1]);
+  const tspan = custom.replace("</svg>", '  <text><tspan stroke-width="2">L</tspan></text>\n  </svg>');
+  assert.deepStrictEqual(rulesFor(tspan).map((f) => f.line), [1]);
+  // ...but icons nested in an expression on a plain SVG tag keep their stroke.
+  const nested = [
+    'import { Zap, Rocket, Shield } from "lucide-react";',
+    "",
+    "export const Badge = () => (",
+    '  <g children={<><Zap strokeWidth={1.5} /><Rocket strokeWidth={1.5} /><Shield strokeWidth={1.5} /></>} />',
+    ");",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(rulesFor(nested), []);
 
   // Interface chrome is what an icon set is for.
   assert.deepStrictEqual(rulesFor('import { ChevronDown, X, Menu, Search } from "lucide-react";\n'), []);
