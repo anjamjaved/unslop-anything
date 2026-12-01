@@ -1662,10 +1662,10 @@ const rules = [
     id: "icon-tile",
     family: "looks-generated",
     severity: "minor",
-    stacks: ["js", "web"],
+    stacks: ["js", "web", "dart"],
     message: "Icon in a tinted rounded square, the generated default for every row and feature card.",
     fix: "Put the icon inline in the text color, or drop it. Keep a tile only where the shape carries meaning, like an app icon.",
-    find({ code }) {
+    find({ code, stack }) {
       const hits = [];
       for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
         const c = m[0];
@@ -1675,7 +1675,36 @@ const rules = [
         if (!/\b(?:items-center|place-items-center|justify-center)\b/.test(c)) continue;
         hits.push(m.index);
       }
-      return hits;
+      if (stack === "dart") {
+    for (const m of matches(/\bContainer\s*\(/, code)) {
+      const open = m.index + m[0].length - 1;
+      const end = closeOf(code, open);
+      const inner = code.slice(open, end === -1 ? undefined : end);
+      const width = /width:\s*(\d+(?:\.\d+)?)/.exec(inner);
+      const height = /height:\s*(\d+(?:\.\d+)?)/.exec(inner);
+      if (!width || !height) continue;
+      if (+width[1] < 28 || +width[1] > 56) continue;
+      if (+height[1] < 28 || +height[1] > 56) continue;
+      const deco = /\bBoxDecoration\s*\(/.exec(inner);
+      if (!deco) continue;
+      const dopen = deco.index + deco[0].length - 1;
+      const dend = closeOf(inner, dopen);
+      const d = inner.slice(dopen, dend === -1 ? undefined : dend);
+      if (/shape:\s*BoxShape\.circle/.test(d)) continue;
+      if (!/borderRadius:/.test(d)) continue;
+      const opacity = /withOpacity\(\s*(\d+(?:\.\d+)?|\.\d+)\s*\)/.exec(d);
+      const values = /withValues\([^)]*?alpha:\s*(\d+(?:\.\d+)?|\.\d+)/.exec(d);
+      const alpha = /withAlpha\(\s*(\d+)\s*\)/.exec(d);
+      const tinted =
+        (opacity && +opacity[1] >= 0.05 && +opacity[1] <= 0.2) ||
+        (values && +values[1] >= 0.05 && +values[1] <= 0.2) ||
+        (alpha && +alpha[1] >= 13 && +alpha[1] <= 51);
+      if (!tinted) continue;
+      if (!/child:\s*(?:const\s+)?Icon\s*\(/.test(inner)) continue;
+      hits.push(m.index);
+    }
+  }
+  return hits;
     },
   },
   {
