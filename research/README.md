@@ -18,11 +18,11 @@ App Store apps return fewer recent reviews than Google Play apps, so more App St
 
 Each store was collected until it reached its target (2 million App Store reviews, 3 million Google Play reviews), then stopped. Within a round, apps are collected in rotation across categories, so a round stopped part way still covers every category evenly.
 
-**Reviews.** English-language storefronts. App Store: twenty, the US, the UK, Canada, Australia, New Zealand, Ireland, India, Singapore, South Africa, the Philippines, Malaysia, Nigeria, Kenya, Ghana, Pakistan, the UAE, Hong Kong, Jamaica, Malta, and Sri Lanka. Google Play: the first ten. Google Play was collected from the first ten for every app; a top-up with the second ten was stopped part way and is not used (see Corpus).
+**Reviews.** English-language storefronts. Both stores use the same twenty: the US, the UK, Canada, Australia, New Zealand, Ireland, India, Singapore, South Africa, the Philippines, Malaysia, Nigeria, Kenya, Ghana, Pakistan, the UAE, Hong Kong, Jamaica, Malta, and Sri Lanka.
 
 - App Store: Apple's public customer-reviews feed, both newest-first and most-helpful order.
 - Google Play: the open-source [google-play-scraper](https://github.com/facundoolano/google-play-scraper), newest-first and most-helpful order, at a polite rate.
-- Each app's storefronts are visited in a seeded random order, alternating sort orders, with at most 150 reviews from any one storefront-and-order pass and 2,400 per app. A big app's reviews therefore come from several storefronts and both orders instead of one week in one country.
+- Each app's storefronts are visited in a seeded random order, alternating sort orders, with at most 150 reviews from any one storefront-and-order pass and 2,400 per app on the App Store, 2,800 on Google Play. A big app's reviews therefore come from several storefronts and both orders instead of one week in one country.
 - Only reviews from the 24 months before collection are kept.
 - Review ids, star ratings, titles, texts, dates, app versions, and helpful-vote counts are stored. Reviewer names are not.
 
@@ -71,5 +71,7 @@ node 7-analyze.mjs           # estimates                                      ->
 ```
 
 Collection resumes where it stopped. The optional Claude path (`5-classify.mjs`, `6-validate.mjs`) needs an `ANTHROPIC_API_KEY`. Charts and reviews change daily, so a re-run gives a fresh sample, not the same reviews; the method and seed stay fixed.
+
+`1-apps.mjs` refuses to replace an existing `data/apps.json` unless you pass `--force` (it keeps a copy), because a plain run drops the apps added later with `--add`. A review's key in `data/gold/batch-NN.json` is made from its review id, so a label stays with its review when `4-sample.mjs` runs again. `7-analyze.mjs` stops when there are no reference labels, or when the sample or the rule labels were built from a different corpus than the one on disk; run `4-sample.mjs` and `5-rules.mjs` again after collecting more.
 
 `data/` is not committed. `results/` is.
