@@ -461,9 +461,17 @@ function tagEnd(text, from, onExpression) {
 // An element whose class string makes it a card: Bootstrap's "card", or Tailwind's
 // rounded + border (or ring-1) + shadow (or bg-card). Variants such as hover: are ignored.
 function isClassCard(_name, attributes) {
-  const m = /(?<![\w-])(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(["'`])([^"'`]*)\3\s*\})/.exec(attributes);
-  if (!m) return false;
-  const classes = (m[1] ?? m[2] ?? m[4]).split(/\s+/).filter((c) => c && !c.includes(":"));
+  // Walk the attributes one by one, so a class="card" inside another attribute's value or a
+  // JSX expression is not read as this element's class.
+  let value;
+  for (const m of attributes.matchAll(/([^\s=/>{}]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(["'`])([^"'`]*)\4\s*\}|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^\s>]+))?/g)) {
+    if (m[1] === "class" || m[1] === "className") {
+      value = m[2] ?? m[3] ?? m[5];
+      break;
+    }
+  }
+  if (value === undefined) return false;
+  const classes = value.split(/\s+/).filter((c) => c && !c.includes(":"));
   if (classes.includes("card")) return true;
   return classes.some((c) => /^rounded(?:-|$)/.test(c))
     && classes.some((c) => c === "border" || c === "ring-1")

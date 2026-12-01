@@ -1557,6 +1557,9 @@ test("nested-cards flags Bootstrap .card and Tailwind card classes nested in eac
   assert.deepStrictEqual(lines('<div class="rounded-xl border p-6 shadow-sm">a</div>\n<div class="rounded-xl border p-6 shadow-sm">b</div>\n'), []);
   // A rounded box with a border but no shadow is not a card.
   assert.deepStrictEqual(lines('<div class="rounded-xl border p-6 shadow-sm">\n  <div class="rounded-md border p-2">tag</div>\n</div>\n'), []);
+  // Only the element's own class attribute counts, not class text inside another attribute or an expression.
+  assert.deepStrictEqual(lines('<div title=\'class="card"\'>\n  <div class="card">x</div>\n</div>\n'), []);
+  assert.deepStrictEqual(lines('export const A = () => (\n  <div onClick={() => log(\'class="card"\')}>\n    <div className="card">x</div>\n  </div>\n);\n', "A.tsx"), []);
   // JSX className and shadcn's bg-card count too.
   assert.deepStrictEqual(lines('export const A = () => (\n  <div className="rounded-lg ring-1 bg-card">\n    <section className="rounded-md border shadow">x</section>\n  </div>\n);\n', "A.tsx"), [2]);
 });
