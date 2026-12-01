@@ -271,14 +271,23 @@ function isBetweenLetters(text, i) {
 // True when `keyword` at `keywordStart` sits where that keyword can start in
 // code, rather than after prose words (`someone else's`, `the default's`) or
 // right after a tag's closing `>` (`<p>else's`).
-function canKeywordStartAt(text, keywordStart, keyword) {
+function canKeywordStartAt(text, keywordStart, keyword, depth = 0) {
   let p = keywordStart - 1;
   while (p >= 0 && (text[p] === " " || text[p] === "\t")) p--;
   const before = p >= 0 ? text[p] : "\n";
   const afterBlockComment = before === "/" && text[p - 1] === "*";
 
   if (STATEMENT_KEYWORDS.has(keyword)) {
-    return before === "\n" || before === "\r" || ";{}):".includes(before) || afterBlockComment;
+    if (before === "\n" || before === "\r" || ";{}):".includes(before) || afterBlockComment) {
+      return true;
+    }
+    if (depth < 3 && (keyword === "return" || keyword === "throw" || keyword === "do" || keyword === "else")) {
+      const intro = /(?:^|[^\p{L}\p{M}\p{N}_$.])(else|do)$/u.exec(text.slice(Math.max(0, p - 6), p + 1));
+      if (intro) {
+        return canKeywordStartAt(text, p + 1 - intro[1].length, intro[1], depth + 1);
+      }
+    }
+    return false;
   }
   if (keyword === "default") {
     return /(?:^|[^\p{L}\p{M}\p{N}_$.])export$/u.test(text.slice(Math.max(0, p - 8), p + 1));
@@ -326,7 +335,7 @@ function isClosingStringDelimiter(text, close) {
   const next = text[after];
   if (next === undefined || next === "\n" || next === "\r") return true;
   if (next === "<" && /^(?:\/|[A-Z]|[a-z]+[\s/>])/.test(text.slice(after + 1, after + 20))) return false;
-  if (";,:)]}.?+-*/%=!<>|&^".includes(next)) return true;
+  if (";,:)]}.?+-*/%=!<>|&^[".includes(next)) return true;
   return /^(?:as|satisfies|in|instanceof)\b/.test(text.slice(after, after + 12));
 }
 

@@ -2575,14 +2575,18 @@ test("sparkle-icon ignores prose apostrophes but still scans later literals", ()
     "return's value'",
     "return's can\\'t value'",
     "return's don\\'t'",
+    "return'é'[0]",
+    "return'é' [0]",
+    "if(flag)return 0;else return'é'",
+    "if(flag)return 0;else return's value'",
   ]) {
-    const keywordLiteral = `function label(){${literal};}\nconst icon = <Image systemName="wand.and.stars" />;\n`;
+    const keywordLiteral = `function label(flag){${literal};}\nconst icon = <Image systemName="wand.and.stars" />;\n`;
     assert.deepStrictEqual(
       scanSource(keywordLiteral, "Hero.tsx").map((f) => [f.line, f.rule]),
       [[2, "sparkle-icon"]],
       literal,
     );
-    const keywordComment = `function label(){${literal};} // <Sparkles />\n`;
+    const keywordComment = `function label(flag){${literal};} // <Sparkles />\n`;
     assert.deepStrictEqual(scanSource(keywordComment, "Hero.tsx"), [], literal);
   }
   for (const stmt of [
