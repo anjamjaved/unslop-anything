@@ -1411,14 +1411,16 @@ function gradientScope(text, start, name) {
   const apply = /^\s*\.apply\s*\{/.exec(text.slice(end));
   if (apply) scope += text.slice(end, closeOf(text, end + apply[0].length - 1));
   // The assignment may sit on the line above: "const g =\n  ctx.create...".
-  const assigned = /([A-Za-z_$][\w$]*)\s*=\s*(?:new\s+)?[\w$.]*$/.exec(text.slice(Math.max(0, start - 200), start));
+  const assigned = /([A-Za-z_$][\w$]*)\s*(?::\s*[\w$.]+[?!]?\s*)?=\s*(?:new\s+)?[\w$.]*$/.exec(text.slice(Math.max(0, start - 200), start));
   if (assigned) {
     // Identifier characters only, so "$" is the one character to escape. The
     // lookbehind is the identifier boundary: \b fails before "$g", and a
     // preceding "." would make it another object's member (other.g).
     const variable = assigned[1].replace(/\$/g, "\\$");
     const region = bindingRegion(text.slice(end), variable);
-    for (const call of matches(new RegExp(`(?<![\\w$.])${variable}\\.(?:addColorStop|setColors)\\s*\\(|(?<![\\w$.])${variable}\\.colors\\s*=(?!=)`), region)) {
+    // A self./this. receiver is the same variable (a Swift or JS property).
+    const recv = "(?<![\\w$.])(?:(?:self|this)\\.)?";
+    for (const call of matches(new RegExp(`${recv}${variable}\\.(?:addColorStop|setColors)\\s*\\(|${recv}${variable}\\.colors\\s*=(?!=)`), region)) {
       const after = call.index + call[0].length;
       let tail;
       if (call[0].endsWith("(")) {
@@ -1776,7 +1778,8 @@ const rules = [
       if (/^(?:icons?|logos?|brands?)$/i.test(lastWord || "")) return [];
       const hits = [];
       let spent = 0;
-      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|ConicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|<gradient\b)/, code)) {
+      // CAGradientLayer is UIKit's gradient; its colors come from layer.colors (issue #468).
+      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|ConicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|CAGradientLayer|<gradient\b)/, code)) {
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/^\s*(?:import|export\s+\{|from)\b/.test(code.slice(lineStart, m.index))) continue;
         // Only the gradient's own stops count, not whatever follows it.
@@ -2387,10 +2390,18 @@ const rules = [
       }
       const re = {
         js: /allowFontScaling\s*[=:]\s*\{?\s*false|maxFontSizeMultiplier\s*[=:]\s*\{?\s*1(?:\.0+)?(?![\d.])/,
-        dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
+        dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|MediaQuery\.withNoTextScaling\s*\(|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
         xml: /android:textSize="\d+(?:\.\d+)?(?:dp|px|dip)"/,
       }[stack];
-      return [...matches(re, code)].map((m) => m.index);
+      const hits = [...matches(re, code)].map((m) => m.index);
+      if (stack === "dart") {
+        // Issue #516: withClampedTextScaling only turns scaling off when maxScaleFactor is 1.
+        for (const m of matches(/MediaQuery\.withClampedTextScaling\s*\(/, code)) {
+          const args = code.slice(m.index + m[0].length, closeOf(code, m.index + m[0].length - 1));
+          if (/\bmaxScaleFactor:\s*1(?:\.0+)?(?![\d.])/.test(args)) hits.push(m.index);
+        }
+      }
+      return hits;
     },
   },
   {
@@ -2402,7 +2413,8 @@ const rules = [
     fix: "Keep edge-swipe back on iOS and predictive back on Android. Guard only real data loss (PopScope, OnBackPressedCallback, usePreventRemove) and say why.",
     find({ code, stack }) {
       const re = {
-        swift: /interactivePopGestureRecognizer\??\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)/,
+        // Issue #517: UIKit also hides the Back button through navigationItem.
+        swift: /interactivePopGestureRecognizer\??\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
         js: /gestureEnabled\s*[:=]\s*\{?\s*false|fullScreenGestureEnabled\s*[:=]\s*\{?\s*false/,
         kotlin: /override\s+fun\s+onBackPressed\s*\(/,
         dart: /\bWillPopScope\s*\(/,
@@ -2427,6 +2439,19 @@ const rules = [
         if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
         return [m.index];
       }
+      // Lucide calls the hamburger Menu (#518). "Menu" is also a plain word and a dropdown
+      // component (MUI, React Native Paper), so it only counts in a Lucide import, aliased or
+      // not, as sparkle-icon does for Lucide's Stars.
+      const lucideImport = /\bimport\s*\{([^}]*)\}\s*from\s*["'](?:lucide-react|lucide-react-native|lucide-vue-next|lucide-svelte|@lucide\/[\w-]+)["']/;
+      for (const m of matches(lucideImport, code)) {
+        let offset = m[0].indexOf("{") + 1;
+        for (const specifier of m[1].split(",")) {
+          if (/^\s*(?:Menu|MenuIcon|LucideMenu)(?:\s+as\s+[\w$]+)?\s*$/.test(specifier)) {
+            return [m.index + offset + specifier.search(/\S/)];
+          }
+          offset += specifier.length + 1;
+        }
+      }
       return [];
     },
   },
@@ -2440,7 +2465,8 @@ const rules = [
     fix: "Make the information or control visible without hover, or guard it with @media (hover: hover) for pointer devices only.",
     find({ code }) {
       if (/hover:\s*hover/.test(code)) return [];
-      return [...matches(/\bonHoverIn\b|\bonMouseEnter\b|\bonMouseOver\b|:hover\b/, code)].map((m) => m.index);
+      // Issue #515: also Vue @mouseenter, Svelte on:mouseenter / onmouseenter, Angular (mouseenter).
+      return [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
     },
   },
   {
@@ -3063,25 +3089,50 @@ const rules = [
       // Ids a <label for/htmlFor> in this file points to (static strings only).
       const labelledBy = new Set();
       const attrValue = (v) => v.replace(/^[{"'\s]+|[}"'\s]+$/g, "");
-      for (const m of matches(/<label\b[^<>]*?\s:?(?:htmlFor|for)\s*=\s*("[^"]+"|'[^']+'|\{[^{}]+\})/, code)) {
+      // shadcn/ui's <Label> renders a <label> (issue #495).
+      for (const m of matches(/<[lL]abel\b[^<>]*?\s:?(?:htmlFor|for)\s*=\s*("[^"]+"|'[^']+'|\{[^{}]+\})/, code)) {
         labelledBy.add(attrValue(m[1]));
       }
-      // Ranges wrapped in a <label>...</label> pair.
+      // Ranges wrapped in a <label>...</label> (or <Label>...</Label>) pair.
       const wrapped = [];
-      for (const m of matches(/<label\b[^<>]*>/, code)) {
-        const tag = m[0];
-        if (/\/\s*>$/.test(tag)) continue;
-        const close = code.indexOf("</label>", m.index + tag.length);
+      // The opening tag is read to its real end, so `className={n < 1 ? ...}` does not cut it.
+      for (const m of matches(/<([lL]abel)(?=[\s/>])/, code)) {
+        const tagClose = tagEnd(code, m.index + m[0].length);
+        if (tagClose === -1 || code[tagClose - 1] === "/") continue;
+        const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
         if (close !== -1) wrapped.push([m.index, close]);
+      }
+      for (const m of matches(/<(FormControl|FormItem|Field\.Root)(?=[\s/>])/, code)) {
+        const tagClose = tagEnd(code, m.index + m[0].length);
+        if (tagClose === -1 || code[tagClose - 1] === "/") continue;
+        let depth = 1;
+        let close = -1;
+        for (const t of matches(new RegExp(`<(/?)${m[1].replace(".", "\\.")}(?=[\\s/>])`), code.slice(tagClose))) {
+          if (t[1]) {
+            if (--depth === 0) { close = tagClose + t.index; break; }
+          } else {
+            const end = tagEnd(code, tagClose + t.index + t[0].length);
+            if (end !== -1 && code[end - 1] !== "/") depth++;
+          }
+        }
+        if (close === -1) continue;
+        const body = code.slice(tagClose, close);
+        if (!/<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(body)) continue;
+        const fields = [...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].filter((f) => /[\s:]placeholder\s*=/.test(body.slice(f.index, tagEnd(body, f.index + f[0].length))));
+        if (fields.length === 1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
-      for (const m of matches(/<(?:input|textarea)(?=[\s/>])/, code)) {
+      // shadcn/ui's <Input> and <Textarea> render a bare <input>/<textarea> (issue #495).
+      for (const m of matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
         if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
+        // HeroUI and Mantine inputs render their own label from a label prop.
+        // Quoted values are blanked first, so placeholder="label=value" is not a label prop.
+        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
         const type = /[\s:]type\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/.exec(tag);
         const typeVal = (type?.[1] ?? type?.[2] ?? type?.[3] ?? type?.[4] ?? "").toLowerCase();
         // Hidden and submit inputs need no label; a search input with
@@ -3104,7 +3155,10 @@ const rules = [
     message: "Pinch zoom disabled in the viewport settings.",
     fix: "Remove maximum-scale and user-scalable from the viewport. If inputs zoom on focus in iOS, give them a 16px font size instead.",
     find({ code }) {
-      return [...matches(/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.])|userScalable:\s*false|maximumScale:\s*1(?:\.0+)?(?![\d.])/, code)].map((m) => m.index);
+      // Viewport keys and values ignore case, and browsers read user-scalable=false as no (issue #514).
+      const viewport = matches(/(?<![\w-])(?:user-scalable\s*=\s*(?:no|false|0(?!\d))|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.e]))/i, code);
+      const props = matches(/userScalable:\s*false|maximumScale:\s*1(?:\.0+)?(?![\d.])/, code);
+      return [...viewport, ...props].map((m) => m.index).sort((a, b) => a - b);
     },
   },
   {
@@ -3213,7 +3267,36 @@ const rules = [
     message: "Button label that does not say what happens.",
     fix: "Use a verb and an object: \"Save address\", \"Send invoice\", \"Book table\".",
     find({ code }) {
-      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']|>\s*(?:Submit|Click here|Tap here)\s*</i, code)].map((m) => m.index);
+      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']/i, code)].map((m) => m.index);
+      // Element text counts only inside a button or link, so a "Submit" page
+      // heading or a <Text> outside a button stays quiet (issue #501), as the
+      // native branches below already do.
+      const buttonTag = /<(a|button|Link|NavLink|RouterLink|router-link|Pressable|Touchable\w*|[A-Za-z][\w.:-]*?(?:button|btn))(?=[\s/>])/gi;
+      for (const m of matches(/>\s*(?:Submit|Click here|Tap here)\s*</i, code)) {
+        const before = code.slice(0, m.index + 1);
+        const opens = [...matches(buttonTag, before)];
+        const enclosed = opens.some((t) => {
+          if (t[1] === "link") return false;
+          const close = tagEnd(code, t.index + t[0].length);
+          if (close === -1 || close > m.index || code[close - 1] === "/") return false;
+          // Still open at the label? Count same-name tags by depth, so a nested
+          // <Pressable>...</Pressable> does not close the outer one. The text
+          // match starts at a ">", which may end a closing tag, so read through it.
+          const name = t[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const segment = code.slice(close + 1, m.index + 1);
+          let depth = 1;
+          for (const tok of matches(new RegExp(`<(/?)${name}(?=[\\s/>])`, "i"), segment)) {
+            if (tok[1]) {
+              if (--depth === 0) return false;
+            } else {
+              const end = tagEnd(segment, tok.index + tok[0].length);
+              if (end !== -1 && segment[end - 1] !== "/") depth++;
+            }
+          }
+          return true;
+        });
+        if (enclosed) hits.push(m.index);
+      }
       // An <input type="submit|button"> carries its label in value=. The tag is read to
       // its real end, so `onClick={() => go()}` or `disabled={n > 0}` does not cut it, and
       // other attributes' quoted values (`title="type=submit"`) are left out.
@@ -3507,7 +3590,7 @@ function walk(target, opts, out = [], unreadableDirs = []) {
     } else if (entry.isFile()) {
       if (!stackForFile(entry.name)) continue;
       if (!opts.includeTests && (TEST_FILE.test(entry.name) || TEST_FILE_NATIVE.test(entry.name))) continue;
-      if (/\.(?:min|d)\.[cm]?[jt]s$/.test(entry.name)) continue; // .d.mts, .min.cjs, ... too (issue #416)
+      if (/\.(?:min|d)\.[cm]?[jt]s$/i.test(entry.name)) continue; // .d.mts, .min.cjs, .MIN.JS, ... too (issue #416)
       out.push(full);
     }
   }

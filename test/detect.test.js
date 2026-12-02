@@ -753,6 +753,29 @@ test("Less stylesheets are scanned like CSS", () => {
   assert.deepStrictEqual(scanSource(less, "styles.scss").map((f) => f.rule), ["hover-only", "transition-all", "hover-scale"]);
 });
 
+test("vague-button leaves Submit in headings and plain text alone (issue #501)", () => {
+  const rulesFor = (src, kind = "web") => scanSource(src, "a.tsx", { kind }).map((f) => f.rule);
+  // The issue's repro: not a button or link, so quiet.
+  assert.deepStrictEqual(rulesFor("<h1>Submit</h1>\n<p>Share a link with the community.</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<DialogTitle>Submit</DialogTitle>\n"), []);
+  assert.deepStrictEqual(rulesFor("<Text style={styles.title}>Submit</Text>\n", "mobile"), []);
+  // A closed button before the heading does not enclose it.
+  assert.deepStrictEqual(rulesFor('<button type="button">Send order</button>\n<h2>Submit</h2>\n'), []);
+  assert.deepStrictEqual(rulesFor('<head><link rel="stylesheet" href="a.css"></head>\n<h1>Submit</h1>\n'), []);
+  // Text right after a closed button is outside it.
+  assert.deepStrictEqual(rulesFor("<div><button>Save</button>Submit</div>\n"), []);
+  // A nested button of the same kind does not close the outer one.
+  assert.deepStrictEqual(rulesFor("<Pressable><Pressable><Text>Cancel</Text></Pressable><Text>Submit</Text></Pressable>\n", "mobile"), ["vague-button"]);
+  // Still flagged inside a button or link, including a nested label.
+  assert.deepStrictEqual(rulesFor("<button>Submit</button>\n"), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor("<Button>Submit</Button>\n"), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor("<Pressable onPress={send}><Text>Submit</Text></Pressable>\n", "mobile"), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor('<a href="/docs">Click here</a>\n'), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor("<el-button>Submit</el-button>\n"), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor("<v-btn>Submit</v-btn>\n"), ["vague-button"]);
+  assert.deepStrictEqual(rulesFor("<TouchableOpacity onPress={go}>\n  <Text>Tap here</Text>\n</TouchableOpacity>\n", "mobile"), ["vague-button"]);
+});
+
 test("vague-button catches Swift, Compose and Flutter buttons", () => {
   assert.deepStrictEqual(scanSource('Button("Submit") { save() }', "a.swift").map((f) => f.rule), ["vague-button"]);
   assert.deepStrictEqual(scanSource('Button(onClick = {}) { Text("Submit") }', "a.kt").map((f) => f.rule), ["vague-button"]);
@@ -1134,6 +1157,9 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ["val bg = Brush.verticalGradient(listOf(Color.White, Color.LightGray))\nval accent = Color(0xFF7C3AED)\n", "a.kt"],
     ['const g = ctx.createLinearGradient(0, 0, 200, 0);\ng.addColorStop(0, "#ffffff");\ng.addColorStop(1, "#f4f4f5");\nctx.strokeStyle = "#7c3aed";\n', "a.js"],
   ];
+  notStops.push(["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemGray.cgColor, UIColor.white.cgColor] }\n", "Layer.swift"]); // issue #468
+  notStops.push(["import UIKit\nlet gradient: CAGradientLayer = CAGradientLayer()\nfunc setup() { gradient.colors = [UIColor.systemGray.cgColor, UIColor.white.cgColor] }\n", "TypedQuiet.swift"]);
+  notStops.push(["import UIKit\nfinal class V { let gradient = CAGradientLayer()\n  func setup() { other.gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] } }\n", "OtherRecv.swift"]);
   for (const [src, file] of notStops) assert.deepStrictEqual(gradientLines(src, file), [], src);
   // Purple stops wherever a gradient keeps them stay flagged: in the call, the
   // element's props, SVG <stop> children, or the canvas and Android calls that
@@ -1156,6 +1182,11 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ['const g =\n  ctx.createLinearGradient(0, 0, 1, 0);\ng.addColorStop(0, "#7c3aed");\n', "a.js", [2]],
     // Another gradient built before this one's stops are added.
     ['const a = ctx.createLinearGradient(0, 0, 1, 0);\nconst b = ctx.createLinearGradient(0, 0, 1, 0);\na.addColorStop(0, "#7c3aed");\nb.addColorStop(0, "#ffffff");\n', "a.js", [1]],
+    // UIKit CAGradientLayer keeps its colors on the variable (issue #468).
+    ["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] }\n", "Layer.swift", [2]],
+    // A typed declaration and a self. receiver (review of #522).
+    ["import UIKit\nlet gradient: CAGradientLayer = CAGradientLayer()\nfunc setup() { gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] }\n", "Typed.swift", [2]],
+    ["import UIKit\nfinal class V { let gradient = CAGradientLayer()\n  func setup() { self.gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] } }\n", "SelfRecv.swift", [2]],
     // A colors assignment that spans lines.
     ["val d = GradientDrawable()\nd.colors = intArrayOf(\n  0xFF7C3AED.toInt()\n)\n", "a.kt", [1]],
     // A reassigned variable: each gradient keeps only its own stops.
@@ -2480,6 +2511,33 @@ test("placeholder-label flags inputs that use a placeholder as their only label"
   assert.deepStrictEqual(rulesFor('<input type="search" placeholder="Search" aria-label="Search" />\n'), []);
   // An arrow function in an attribute does not end the tag early.
   assert.deepStrictEqual(rulesFor('<input placeholder="Email" onChange={() => setEmail(v)} />\n'), ["placeholder-label"]);
+});
+
+test("placeholder-label checks shadcn/ui <Input> and <Textarea> (issue #495)", () => {
+  const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
+  // The issue's repro.
+  assert.deepStrictEqual(rulesFor('<Input placeholder="Email" />\n'), ["placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<Textarea placeholder="Message" />\n'), ["placeholder-label"]);
+  // The same exemptions as the lowercase tags, with shadcn's <Label>.
+  assert.deepStrictEqual(rulesFor('<Input placeholder="Email" aria-label="Email" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<Label htmlFor="email">Email</Label>\n<Input id="email" placeholder="you@example.com" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<Label>Email <Input placeholder="you@example.com" /></Label>\n'), []);
+  assert.deepStrictEqual(rulesFor('<Label htmlFor="name">Name</Label>\n<Input id="email" placeholder="Email" />\n'), ["placeholder-label"]);
+  // HeroUI / Mantine inputs carry their own label prop.
+  assert.deepStrictEqual(rulesFor('<Input label="Email" placeholder="you@example.com" />\n'), []);
+  // "label=" inside another attribute's value is not a label prop.
+  assert.deepStrictEqual(rulesFor('<Input placeholder="Filter by label=value" />\n'), ["placeholder-label"]);
+  // A wrapping <Label> whose attributes hold a comparison still wraps the field.
+  assert.deepStrictEqual(rulesFor('<Label className={count < 1 ? "empty" : "filled"}>Email <Input placeholder="Email" /></Label>\n'), []);
+  assert.deepStrictEqual(rulesFor('<label className={count < 1 ? "empty" : "filled"}>Email <input placeholder="Email" /></label>\n'), []);
+  assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="you@example.com" />\n</FormControl>\n'), []);
+  assert.deepStrictEqual(rulesFor('<Field.Root>\n  <Field.Label>Email</Field.Label>\n  <Input placeholder="you@example.com" />\n</Field.Root>\n'), []);
+  assert.deepStrictEqual(rulesFor('<FormItem>\n  <FormControl>\n    <Input placeholder="Search" />\n  </FormControl>\n</FormItem>\n'), ["placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="you@example.com" />\n  <input type="hidden" name="source" value="signup" />\n</FormControl>\n'), []);
+  assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="Email" />\n  <Input placeholder="Phone" />\n</FormControl>\n'), ["placeholder-label", "placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <FormControl>\n    <Input placeholder="Search" />\n  </FormControl>\n  <Input placeholder="you@example.com" />\n</FormControl>\n'), ["placeholder-label", "placeholder-label"]);
+  // Other components whose names start the same way are not inputs.
+  assert.deepStrictEqual(rulesFor('<InputGroup placeholder="Email" />\n<InputOTP placeholder="000000" />\n'), []);
 });
 
 test("unverified-claim allows one adjective between the number and the noun", () => {
@@ -5537,6 +5595,27 @@ test("the detector reads .mts, .cts, .cjs, .htm, .pcss and .postcss files (issue
   }
 });
 
+test("declaration and minified files stay skipped whatever the extension case (issue #416)", () => {
+  // The extension lookup lowercases the name, so the skip has to as well.
+  const jsx = 'export const A = () => <div className="bg-gradient-to-r from-purple-500 to-pink-500" />;\n';
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-416-case-"));
+  try {
+    for (const file of ["vendor.MIN.JS", "lib.Min.Mjs", "types.D.TS", "types.d.MTS"]) {
+      fs.writeFileSync(path.join(dir, file), jsx);
+    }
+    // Quiet case next to it: an ordinary uppercase-extension file is still read.
+    fs.writeFileSync(path.join(dir, "Comp.JS"), jsx);
+    fs.mkdirSync(path.join(dir, ".unslop-anything"));
+    fs.writeFileSync(path.join(dir, ".unslop-anything", "config.json"), "{}");
+    const { findings, filesScanned } = scan([dir]);
+    assert.strictEqual(filesScanned, 1);
+    assert.deepStrictEqual(findings.map((f) => path.basename(f.file)), ["Comp.JS"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("text output starts each finding with path:line so terminals link it (issue #419)", () => {
   const log = console.log;
   let out = "";
@@ -5713,4 +5792,96 @@ test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient
     lines("// final a = BoxDecoration(gradient: SweepGradient(colors: [Colors.purple, Colors.pink]));\n", "sweep.dart"),
     [],
   );
+});
+
+test("drawer-nav flags Lucide's Menu only when it is imported from Lucide (issue #518)", () => {
+  const lines = (src, kind = "mobile", file = "Header.tsx") =>
+    scanSource(src, file, { kind }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react-native";\n<Menu size={24} />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Home, Menu } from "lucide-react";\n'), [1]);
+  assert.deepStrictEqual(lines('import { MenuIcon } from "lucide-react";\n'), [1]);
+  assert.deepStrictEqual(lines('import { LucideMenu } from "@lucide/svelte";\n'), [1]);
+  assert.deepStrictEqual(lines('import { Menu as Hamburger } from "lucide-vue-next";\n<Hamburger />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react";\n', "universal"), [1]);
+  // Once per file, as for the other hamburgers.
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react-native";\n<Menu />\n<Menu />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Bars3Icon } from "react-native-heroicons/outline";\n<Bars3Icon size={24} />\n'), [1]);
+  // Menu is a plain word and a dropdown component: only Lucide's counts.
+  assert.deepStrictEqual(lines('import Menu from "@mui/material/Menu";\n<Menu open={open} />\n'), []);
+  assert.deepStrictEqual(lines('import { Menu } from "react-native-paper";\n<Menu visible={visible}>\n'), []);
+  assert.deepStrictEqual(lines('import { Home } from "lucide-react-native";\nimport { Menu } from "./Menu";\n<Menu />\n'), []);
+  assert.deepStrictEqual(lines("const menu = items;\n<Menu />\n"), []);
+  // The rule is mobile and universal only.
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react";\n<Menu />\n', "web"), []);
+});
+
+test("fixed-text-size catches Flutter MediaQuery.withNoTextScaling and withClampedTextScaling at 1.0 (issue #516)", () => {
+  const lines = (src) => scanSource(src, "app.dart", { kind: "mobile" }).filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
+  for (const src of [
+    "MediaQuery.withNoTextScaling(child: child);\n",
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.0, child: child);\n",
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1, child: child);\n",
+    "MediaQuery.withClampedTextScaling(minScaleFactor: 0.8, child: Text('x'), maxScaleFactor: 1.0);\n",
+  ]) assert.deepStrictEqual(lines(src), [1], src);
+  for (const src of [
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: child);\n",
+    "MediaQuery.withClampedTextScaling(minScaleFactor: 1.0, child: child);\n",
+    "// MediaQuery.withNoTextScaling(child: child);\n",
+  ]) assert.deepStrictEqual(lines(src), [], src);
+});
+
+test("hover-only catches Vue, Svelte and Angular mouseenter handlers (issue #515)", () => {
+  const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
+  for (const [src, file] of [
+    ['<div @mouseenter="show = true">?</div>\n', "Tip.vue"],
+    ['<div @mouseover="show = true">?</div>\n', "Tip.vue"],
+    ['<div v-on:mouseenter="show = true">?</div>\n', "Tip.vue"],
+    ["<div on:mouseenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onmouseenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onmouseover={open}>?</div>\n", "Tip.svelte"],
+    ['<div (mouseenter)="show = true">?</div>\n', "tip.component.html"],
+    ['<div (mouseover)="show = true">?</div>\n', "tip.component.html"],
+  ]) assert.deepStrictEqual(lines(src, file), [1], src);
+  for (const [src, file] of [
+    ['<div @click="show = true">?</div>\n', "Tip.vue"],
+    ['<div @mouseleave="show = false">?</div>\n', "Tip.vue"],
+    ["<div on:click={open}>?</div>\n", "Tip.svelte"],
+    ['<div (click)="show = true">?</div>\n', "tip.component.html"],
+    ['<style>@media (hover: hover) { a:hover { color: red } }</style><div @mouseenter="x">?</div>\n', "Tip.vue"],
+  ]) assert.deepStrictEqual(lines(src, file), [], src);
+  assert.deepStrictEqual(lines('<div @mouseenter="show = true">?</div>\n', "Tip.vue", "web"), []);
+});
+
+test("zoom-disabled reads user-scalable=false and any letter case (issue #514)", () => {
+  // Issue #514: browsers read any user-scalable keyword but yes as no, and viewport keys and values ignore case.
+  const lines = (content) =>
+    scanSource(`<meta name="viewport" content="width=device-width, ${content}">\n`, "index.html", { kind: "web" })
+      .filter((f) => f.rule === "zoom-disabled")
+      .map((f) => f.line);
+  for (const content of ["user-scalable=false", "user-scalable=NO", "USER-SCALABLE=no", "User-Scalable = False"]) {
+    assert.deepStrictEqual(lines(content), [1], content);
+  }
+  for (const content of ["user-scalable=yes", "user-scalable=1", "user-scalable=device-width", "USER-SCALABLE=YES", "USER-SCALABLE=01", "MAXIMUM-SCALE=1e1"]) {
+    assert.deepStrictEqual(lines(content), [], content);
+  }
+  // An attribute that only ends in the key is not a viewport setting.
+  const tag = (attr) => scanSource(`<div ${attr}></div>\n`, "index.html", { kind: "web" }).filter((f) => f.rule === "zoom-disabled");
+  assert.deepStrictEqual(tag("data-user-scalable=no"), []);
+  assert.deepStrictEqual(tag("DATA-MAXIMUM-SCALE=1"), []);
+});
+
+test("back-gesture catches UIKit navigation item back-button hiding (issue #517)", () => {
+  const hits = (source) => scanSource(source, "DetailViewController.swift", { kind: "mobile" })
+    .filter((finding) => finding.rule === "back-gesture")
+    .map((finding) => finding.line);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("setHidesBackButton(true, animated: true)\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.setHidesBackButton(true, animated: false)\n"), [1]);
+  assert.deepStrictEqual(hits(".navigationBarBackButtonHidden(true)\n"), [1]);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = false\n"), []);
+  assert.deepStrictEqual(hits("navigationItem.setHidesBackButton(false, animated: true)\n"), []);
+  assert.deepStrictEqual(hits("// navigationItem.hidesBackButton = true\n"), []);
+  assert.deepStrictEqual(hits("otherNavigationItem.hidesBackButton = true\n"), []);
 });
