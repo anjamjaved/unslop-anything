@@ -1086,19 +1086,20 @@ function isSkeletonPulse(code, m, file) {
 
 // The text of the opening tag that holds the string at `index`, or null. A candidate must look
 // like a tag: "<", a name, then an attribute, "{", "/>" or ">" (not ">="), so a comparison such as
-// n <skeletonCount ? ... is not one. Reads stay inside a window. Short tags that closed before the
-// string (icons={[<I />, <I />]}) cost little to pass over and are not counted; only eight long
-// walks are allowed, so a file full of class strings stays linear.
+// n <skeletonCount ? ... is not one. Reads stay inside a window, and the walks share a budget of
+// characters read. Tags that closed before the string (icons={[<I />, <I />]}) do not overlap, so
+// together they fit in the window and cannot use the budget up; only overlapping or unclosed
+// candidates can, and the budget keeps a file full of class strings linear.
 function ownerTag(code, index) {
   const start = Math.max(0, index - 1000);
   const win = code.slice(start, index + 1000);
   const at = index - start;
   let open = win.lastIndexOf("<", at);
-  for (let longWalks = 0; open !== -1 && longWalks < 8; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
+  for (let budget = 4 * 1000; open !== -1 && budget > 0; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
     if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{]|\/>|>(?!=)|$)/.test(win.slice(open, open + 80))) continue;
     const end = walkTag(win, open + 1);
     if (end !== -1 && end > at) return win.slice(open, end + 1);
-    if (end === -1 || end - open > 40) longWalks++;
+    budget -= (end === -1 ? win.length : end) - open;
   }
   return null;
 }

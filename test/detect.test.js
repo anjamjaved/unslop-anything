@@ -5591,6 +5591,8 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   assert.deepStrictEqual(rules('<div>Loading<Skeleton className="animate-pulse bg-white/10" /></div>\n', "a.tsx"), []);
   assert.deepStrictEqual(rules('<Skeleton icon={<Icon />} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
   assert.deepStrictEqual(rules('<Skeleton\n  icons={[' + Array(20).fill("<I />").join(", ") + ']}\n  className="animate-pulse bg-white/10"\n/>\n', "a.tsx"), []);
+  const longIcons = Array(12).fill('<I title="0123456789012345678901234567890123456789" />').join(", ");
+  assert.deepStrictEqual(rules(`<Skeleton icons={[${longIcons}]} className="animate-pulse bg-white/10" />\n`, "a.tsx"), []);
   // A pulse inside a skeleton's children, not its tag, is judged on its own.
   assert.deepStrictEqual(rules('<Skeleton>\n  <span className="animate-pulse bg-green-500" />\n</Skeleton>\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // A pulsing badge is still decoration, and still has no reduced-motion fallback.
