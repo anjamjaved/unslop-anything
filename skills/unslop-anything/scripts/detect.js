@@ -2392,7 +2392,8 @@ const rules = [
       const re = {
         js: /allowFontScaling\s*[=:]\s*\{?\s*false|maxFontSizeMultiplier\s*[=:]\s*\{?\s*1(?:\.0+)?(?![\d.])/,
         dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|MediaQuery\.withNoTextScaling\s*\(|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
-        xml: /android:textSize="\d+(?:\.\d+)?(?:dp|px|dip)"/,
+        // Issue #460: styles set the same size through <item name="android:textSize">12dp</item>.
+        xml: /android:textSize(?:="|">)\d+(?:\.\d+)?(?:dp|px|dip)["<]/,
       }[stack];
       const hits = [...matches(re, code)].map((m) => m.index);
       if (stack === "dart") {
