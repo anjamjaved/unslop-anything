@@ -5714,3 +5714,19 @@ test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient
     [],
   );
 });
+
+test("back-gesture catches UIKit navigation item back-button hiding (issue #517)", () => {
+  const hits = (source) => scanSource(source, "DetailViewController.swift", { kind: "mobile" })
+    .filter((finding) => finding.rule === "back-gesture")
+    .map((finding) => finding.line);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("setHidesBackButton(true, animated: true)\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.setHidesBackButton(true, animated: false)\n"), [1]);
+  assert.deepStrictEqual(hits(".navigationBarBackButtonHidden(true)\n"), [1]);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = false\n"), []);
+  assert.deepStrictEqual(hits("navigationItem.setHidesBackButton(false, animated: true)\n"), []);
+  assert.deepStrictEqual(hits("// navigationItem.hidesBackButton = true\n"), []);
+  assert.deepStrictEqual(hits("otherNavigationItem.hidesBackButton = true\n"), []);
+});
