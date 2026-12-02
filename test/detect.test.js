@@ -4838,6 +4838,72 @@ test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", (
   }
 });
 
+test("focus-removed judges a CSS outline: none by its own rule, not the whole file (issue #496)", () => {
+  const lines = (src, file = "a.css") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "focus-removed").map((f) => f.line);
+  // Issue #496 repro: a ring in the same rule replaces the outline, and a
+  // :focus-visible rule for another element does not cover .card.
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; box-shadow: 0 0 0 3px #2563eb; }\n"), []);
+  assert.deepStrictEqual(lines(".link:focus-visible { outline: 2px solid #2563eb; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n.btn:focus-visible { outline: 2px solid #2563eb; }\n"), []);
+  assert.deepStrictEqual(lines(".card:focus { outline: none; }\n"), [1]);
+  // The other replacements and selectors a rule is read for.
+  assert.deepStrictEqual(lines(".btn:focus:not(:focus-visible) { outline: none; }\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus {\n  outline: none;\n  outline: 2px solid #2563eb;\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; border-color: #2563eb; }\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; box-shadow: none; }\n"), [1]);
+  assert.deepStrictEqual(lines(":focus-visible { outline: 2px solid #2563eb; }\n.card:focus { outline: none; }\n"), []);
+  assert.deepStrictEqual(lines(".a:focus, .b:focus { outline: none; }\n.a:focus-visible { outline: 2px solid; }\n"), [1]);
+  // A shadow or border in a rule for the resting state is the element's look, not a focus ring.
+  assert.deepStrictEqual(lines(".input { outline: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }\n"), [1]);
+  assert.deepStrictEqual(lines(".a { outline: none; outline: 2px solid transparent; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; box-shadow: 0 0 0 3px transparent; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; outline: 2px; }\n"), [1]);
+  // Selectors match by the element they style.
+  assert.deepStrictEqual(lines(":is(.a, .b):focus { outline: none; }\n:is(.a, .b):focus-visible { outline: 2px solid; }\n"), []);
+  assert.deepStrictEqual(lines(".nav > a:focus { outline: none; }\n.nav>a:focus-visible { outline: 2px solid; }\n"), []);
+  assert.deepStrictEqual(lines(".a:focus { outline: none; }\n.a:focus-visible::after { outline: 2px solid; }\n"), []);
+  assert.deepStrictEqual(lines(":where(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), []);
+  assert.deepStrictEqual(lines(".form:has(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".nav :focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".nav :focus { outline: none; }\n.nav :focus-visible { outline: 2px solid; }\n"), []);
+  assert.deepStrictEqual(lines("body:focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".a:focus-visible, .card:focus { outline: none; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@media print {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), [1]);
+  assert.deepStrictEqual(lines("@media print {\n  .btn:focus { outline: none; }\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@media screen {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@supports selector(:focus-visible) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  // Container names and style queries keep their case, the rest does not.
+  assert.deepStrictEqual(lines("@container Card (min-width: 1px) {\n  .btn:focus { outline: none; }\n}\n@container card (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), [2]);
+  assert.deepStrictEqual(lines("@CONTAINER Card (min-width: 1px) {\n  .btn:focus { outline: none; }\n}\n@container Card (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container Card (MIN-WIDTH: 1px) {\n  .btn:focus { outline: none; }\n}\n@container Card (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container (MIN-WIDTH: 1px) {\n  .btn:focus { outline: none; }\n}\n@container (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container NOT (min-width: 1px) {\n  .btn:focus { outline: none; }\n}\n@container not (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container Card (min-width: 1px) AND (max-width: 9px) {\n  .btn:focus { outline: none; }\n}\n@container Card (min-width: 1px) and (max-width: 9px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container STYLE(--Theme: dark) {\n  .btn:focus { outline: none; }\n}\n@container style(--Theme: dark) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@container style(--Theme: dark) {\n  .btn:focus { outline: none; }\n}\n@container style(--theme: dark) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), [2]);
+  assert.deepStrictEqual(lines("@MEDIA (MIN-WIDTH: 1px) {\n  .btn:focus { outline: none; }\n}\n@media (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply px-4; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply ring-0; }\n"), [1]);
+  assert.deepStrictEqual(lines(".a:focus:not(:focus-visible), .b:focus:not(:focus-visible) { outline: none; }\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n.btn:hover:focus-visible { outline: 2px solid; }\n"), [1]);
+  // A ring from a mixin cannot be read, so it counts as the replacement in a focus rule.
+  assert.deepStrictEqual(lines(".x:focus-visible { outline: 2px solid; }\n.btn:focus { outline: none; @apply ring-2 ring-blue-500; }\n"), []);
+  // A <style> block in a web file is read the same way.
+  assert.deepStrictEqual(
+    lines("<style>\n.link:focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n</style>\n", "Card.vue"),
+    [3],
+  );
+  // Nested rules hide the element a selector styles, so SCSS keeps the file-wide check.
+  assert.deepStrictEqual(lines(".a { &:focus { outline: none; } }\n.a:focus-visible { outline: 2px solid; }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".a:focus { outline: none; }\n.a { &:focus-visible { outline: 2px solid; } }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".a { &:focus { outline: none; } }\n", "a.scss"), [1]);
+  assert.deepStrictEqual(lines("@mixin spacing { padding: 1rem; }\n.btn:focus { outline: none; @include spacing; }\n", "a.scss"), [2]);
+  assert.deepStrictEqual(lines("@mixin halo($c) { box-shadow: 0 0 0 3px $c; }\n.btn:focus { outline: none; @include halo(blue); }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @include mixins.focus-ring; }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @include spacing(2); }\n", "a.scss"), [1]);
+});
+
 test("focus-removed leaves a decimal outline width like outline: 0.125rem alone (issue #359)", () => {
   const focusLines = (src) =>
     scanSource(src, "focus.css", { kind: "web" }).filter((f) => f.rule === "focus-removed").map((f) => f.line);

@@ -994,6 +994,91 @@ function stylesheets(code, stack) {
   }));
 }
 
+// The element a focus selector styles: `.btn:focus`, `.btn:hover:focus` and
+// `.btn:focus-visible::after` all style `.btn`. With `keepStates` the other
+// states stay, since `.btn:hover:focus-visible` only styles a hovered `.btn`.
+// Spacing around combinators does not count, and a compound that starts with
+// a pseudo-class gets its implied `*`: `.nav :focus` styles `.nav *`.
+function focusTarget(selector, keepStates = false) {
+  return selector
+    .trim()
+    .replace(/\s*([>+~])\s*/g, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/(^|[ >+~])(?=:)/g, "$1*")
+    .replace(keepStates ? /:not\([^()]*\)|::[\w-]+|:focus-visible(?![\w-])/g : /:not\([^()]*\)|::?[\w-]+(?![\w(-])/g, "")
+    .replace(/:(?:is|where)\(\s*\)/g, "");
+}
+
+// Whether a stylesheet nests style rules (SCSS, Less, CSS nesting). Rules
+// inside @media, @supports and other at-rules do not count.
+function nestsRules(css) {
+  const open = [];
+  let inRule = 0;
+  let from = 0;
+  for (const m of matches(/[{};]/, css)) {
+    if (m[0] === "{") {
+      if (inRule > 0) return true;
+      const isRule = !css.slice(from, m.index).trim().startsWith("@");
+      open.push(isRule);
+      if (isRule) inRule++;
+    } else if (m[0] === "}" && open.pop()) {
+      inRule--;
+    }
+    from = m.index + 1;
+  }
+  return false;
+}
+
+// The innermost rules of a stylesheet, each with the @media and @container
+// conditions around it. `@media screen` is no condition for a focus ring.
+function styleRules(css) {
+  const rules = [];
+  const open = [];
+  let from = 0;
+  for (const m of matches(/[{};]/, css)) {
+    if (m[0] === "{") {
+      if (open.length) open[open.length - 1].leaf = false;
+      open.push({ prelude: css.slice(from, m.index).trim(), start: m.index + 1, leaf: true });
+    } else if (m[0] === "}") {
+      const rule = open.pop();
+      if (rule && rule.leaf) {
+        const conditions = open
+          .map((block) => block.prelude.replace(/\s+/g, " "))
+          // A container name and the text of a style query are case-sensitive.
+          .map((prelude) => prelude.replace(/((?<=^@container )(?!not )[\w-]+(?= |$)|(?<=\bstyle)\([^()]*\))|[A-Z]+/gi, (text, keep) => keep || text.toLowerCase()))
+          .filter((prelude) => /^@(?:media|container)\b/.test(prelude) && !/^@media (?:only )?(?:screen|all)$/.test(prelude));
+        rules.push({ prelude: rule.prelude, start: rule.start, end: m.index, conditions });
+      }
+    }
+    from = m.index + 1;
+  }
+  return rules;
+}
+
+// Whether a focus rule draws something in place of the outline: a ring, a
+// border color, or a mixin or utility for one. A mixin defined in the same
+// file is judged by its body, one from another file by its name.
+function drawsFocusIndicator(body, mixins) {
+  const draws = (css) => /\bbox-shadow\s*:\s*(?!none\b)(?![^;]*\btransparent\b)[^;\s]|\bborder-color\s*:\s*(?!transparent\b)[^;\s]/i.test(css);
+  const names = (name) =>
+    /focus|outline|shadow|border|(?<![a-z])ring(?![a-z])/i.test(name) && !/none|reset|remove|transparent|(?<![a-z])no(?![a-z])|-0$/i.test(name);
+  if (draws(body)) return true;
+  for (const m of matches(/@(include|extend|apply)\s+([^;{}]+)|(?:^|;)\s*([.#][\w-]+)\s*\(/i, body)) {
+    if (m[1] && m[1].toLowerCase() === "apply") {
+      if (m[2].split(/\s+/).some(names)) return true;
+      continue;
+    }
+    const name = (m[3] || m[2].replace(/\s*\([\s\S]*$/, "")).trim();
+    const local = mixins.get(name);
+    if (local === undefined) {
+      if (names(name)) return true;
+    } else if (draws(local) || /\boutline\s*:[^;]*\b(?:solid|dashed|dotted|double|auto)\b|@include\b/i.test(local)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function splitCssValue(value, separator) {
   const parts = [];
   let start = 0;
@@ -3051,17 +3136,70 @@ const rules = [
         if (/\b(?:focus|focus-visible|focus-within|group-focus-visible|peer-focus-visible):|data-\[(?:highlighted|selected|focus|focused)|aria-selected:|data-\[state=/.test(withoutRemovals)) continue;
         hits.push(m.index);
       }
-      if (!/focus-visible/.test(code)) {
-        // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
-        // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
-        // in any unit, with no dot, digit or letter after it (#359).
-        for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) hits.push(m.index);
-        // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
-        // in a JS style object (#250) remove the focus outline just the same.
-        for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) hits.push(m.index);
-        // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
-        // in a JS style object, #263) hides the focus ring just the same.
-        for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) hits.push(m.index);
+      const removals = [];
+      // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
+      // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
+      // in any unit, with no dot, digit or letter after it (#359).
+      for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) removals.push(m.index);
+      // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
+      // in a JS style object (#250) remove the focus outline just the same.
+      for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) removals.push(m.index);
+      // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
+      // in a JS style object, #263) hides the focus ring just the same.
+      for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) removals.push(m.index);
+      // A removal in a stylesheet rule is judged by that rule, not by the
+      // file (#496): a focus rule may draw its own ring, and a :focus-visible
+      // rule only covers the element it styles. A removal anywhere else
+      // (a JS style object, a styled template) keeps the file-wide check.
+      // So does a file that nests rules (SCSS, Less, CSS nesting), where a
+      // rule's own selector does not say which element it styles.
+      const sheets = stylesheets(code, stack);
+      const cssRules = [];
+      if (!sheets.some((sheet) => nestsRules(sheet.text))) {
+        for (const sheet of sheets) {
+          for (const r of styleRules(sheet.text)) {
+            cssRules.push({ ...r, parts: splitCssValue(r.prelude, ","), body: sheet.text.slice(r.start, r.end), start: sheet.offset + r.start, end: sheet.offset + r.end });
+          }
+        }
+      }
+      const mixins = new Map();
+      for (const r of cssRules) {
+        const name = r.prelude.replace(/^@mixin\s+/, "").replace(/\s*\([\s\S]*$/, "").trim();
+        if (!mixins.has(name)) mixins.set(name, r.body);
+      }
+      // Each element a :focus-visible rule covers, with the conditions it needs.
+      const visibleFor = new Map();
+      for (const r of cssRules) {
+        for (const s of r.parts) {
+          if (!/(?<!:not\():focus-visible/.test(s)) continue;
+          // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
+          // `:where(:focus-visible)` style every element, `.nav :focus-visible`
+          // only the elements inside `.nav`, `body:focus-visible` only the body.
+          const target = focusTarget(s, true);
+          const key = /^(?:(?:html|body|\*:root) )?\*$/.test(target) ? "*" : target;
+          if (!visibleFor.has(key)) visibleFor.set(key, new Map());
+          visibleFor.get(key).set(r.conditions.join("\n"), r.conditions);
+        }
+      }
+      // A rule inside `@media print` does not cover a removal on screen.
+      const covers = (key, rule) => visibleFor.has(key) && [...visibleFor.get(key).values()].some((conditions) => conditions.every((c) => rule.conditions.includes(c)));
+      for (const at of removals) {
+        const rule = cssRules.find((r) => at >= r.start && at < r.end);
+        if (!rule) {
+          if (!/focus-visible/.test(code)) hits.push(at);
+          continue;
+        }
+        // A ring or border drawn by a focus rule replaces the outline, and so
+        // may a mixin it applies (`@include`, `@apply`, a Less `.ring()`). In a
+        // rule for the resting state they are only the element's look.
+        if (rule.parts.every((s) => s.includes(":focus")) && drawsFocusIndicator(rule.body, mixins)) continue;
+        // An outline set again after the removal wins in every state, when it
+        // names a style: `outline: 2px` alone resets the style to none.
+        const later = /\boutline\s*:\s*([^;]*)/i.exec(code.slice(at + 1, rule.end));
+        if (later && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(later[1]) && !/^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) continue;
+        // Each selector of a list needs its own replacement.
+        if (covers("*", rule) || rule.parts.every((s) => s.includes(":focus-visible") || covers(focusTarget(s), rule))) continue;
+        hits.push(at);
       }
       return hits;
     },
