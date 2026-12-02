@@ -2427,6 +2427,19 @@ const rules = [
         if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
         return [m.index];
       }
+      // Lucide calls the hamburger Menu (#518). "Menu" is also a plain word and a dropdown
+      // component (MUI, React Native Paper), so it only counts in a Lucide import, aliased or
+      // not, as sparkle-icon does for Lucide's Stars.
+      const lucideImport = /\bimport\s*\{([^}]*)\}\s*from\s*["'](?:lucide-react|lucide-react-native|lucide-vue-next|lucide-svelte|@lucide\/[\w-]+)["']/;
+      for (const m of matches(lucideImport, code)) {
+        let offset = m[0].indexOf("{") + 1;
+        for (const specifier of m[1].split(",")) {
+          if (/^\s*(?:Menu|MenuIcon|LucideMenu)(?:\s+as\s+[\w$]+)?\s*$/.test(specifier)) {
+            return [m.index + offset + specifier.search(/\S/)];
+          }
+          offset += specifier.length + 1;
+        }
+      }
       return [];
     },
   },

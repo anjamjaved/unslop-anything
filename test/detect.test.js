@@ -5714,3 +5714,24 @@ test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient
     [],
   );
 });
+
+test("drawer-nav flags Lucide's Menu only when it is imported from Lucide (issue #518)", () => {
+  const lines = (src, kind = "mobile", file = "Header.tsx") =>
+    scanSource(src, file, { kind }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react-native";\n<Menu size={24} />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Home, Menu } from "lucide-react";\n'), [1]);
+  assert.deepStrictEqual(lines('import { MenuIcon } from "lucide-react";\n'), [1]);
+  assert.deepStrictEqual(lines('import { LucideMenu } from "@lucide/svelte";\n'), [1]);
+  assert.deepStrictEqual(lines('import { Menu as Hamburger } from "lucide-vue-next";\n<Hamburger />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react";\n', "universal"), [1]);
+  // Once per file, as for the other hamburgers.
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react-native";\n<Menu />\n<Menu />\n'), [1]);
+  assert.deepStrictEqual(lines('import { Bars3Icon } from "react-native-heroicons/outline";\n<Bars3Icon size={24} />\n'), [1]);
+  // Menu is a plain word and a dropdown component: only Lucide's counts.
+  assert.deepStrictEqual(lines('import Menu from "@mui/material/Menu";\n<Menu open={open} />\n'), []);
+  assert.deepStrictEqual(lines('import { Menu } from "react-native-paper";\n<Menu visible={visible}>\n'), []);
+  assert.deepStrictEqual(lines('import { Home } from "lucide-react-native";\nimport { Menu } from "./Menu";\n<Menu />\n'), []);
+  assert.deepStrictEqual(lines("const menu = items;\n<Menu />\n"), []);
+  // The rule is mobile and universal only.
+  assert.deepStrictEqual(lines('import { Menu } from "lucide-react";\n<Menu />\n', "web"), []);
+});
