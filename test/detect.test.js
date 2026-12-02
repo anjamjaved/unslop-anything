@@ -1709,6 +1709,18 @@ test("clickable-div flags a href-less anchor with onClick", () => {
   assert.deepStrictEqual(findingsFor('<a onClick={go} tabIndex={0}>Go</a>\n').map((f) => f.rule), ["clickable-div"]);
 });
 
+test("clickable-div treats an Angular anchor with routerLink like one with href (issue #464)", () => {
+  const lines = (src) => scanSource(src, "nav.component.html").filter((f) => f.rule === "clickable-div").map((f) => f.line);
+  // RouterLink sets href on the <a> at render time, so it is a real link.
+  assert.deepStrictEqual(lines('<a routerLink="/settings" (click)="track()">Settings</a>\n'), []);
+  assert.deepStrictEqual(lines(`<a [routerLink]="['/users', id]" (click)="track()">User</a>\n`), []);
+  // Only routerLink itself counts: routerLinkActive and data-routerLink do not set href.
+  assert.deepStrictEqual(lines('<a routerLinkActive="active" (click)="go()">Go</a>\n'), [1]);
+  assert.deepStrictEqual(lines('<a data-routerLink="/x" (click)="go()">Go</a>\n'), [1]);
+  // A div gets no href from routerLink, so it still fires.
+  assert.deepStrictEqual(lines('<div routerLink="/x" (click)="go()">Go</div>\n'), [1]);
+});
+
 test("clickable-div requires both an interactive role and tabIndex on div/span/li/td/tr/img", () => {
   const rulesFor = (src, file = "a.tsx") =>
     scanSource(src, file)
@@ -5160,6 +5172,18 @@ test("default-font flags Inter as the only font on a website", () => {
   assert.deepStrictEqual(linesFor("body { font-family: Inter ! IMPORTANT; }\n", "a.css"), [1]);
   // Once per file, on the first match.
   assert.deepStrictEqual(linesFor("@import url('https://fonts.googleapis.com/css2?family=Inter');\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: Inter; }\n", "a.css"), [1]);
+});
+
+test("default-font counts a --font-* custom property as a second family (issue #477)", () => {
+  const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "default-font");
+  // A display face in a --font-* variable is a pairing with Inter.
+  assert.deepStrictEqual(rulesFor(':root {\n  --font-display: "Fraunces", serif;\n}\nbody { font-family: Inter, sans-serif; }\nh1 { font-family: var(--font-display); }\n', "globals.css"), []);
+  // Near misses: Inter alone in a --font-* variable, or only a --font-family variable, still fire.
+  assert.deepStrictEqual(rulesFor(':root {\n  --font-sans: "Inter";\n}\nbody { font-family: var(--font-sans); }\n', "globals.css").length, 1);
+  assert.deepStrictEqual(rulesFor("body { font-family: Inter, sans-serif; }\n", "only.css").length, 1);
+  assert.deepStrictEqual(rulesFor(":root { --font-family: Fraunces; }\nbody { font-family: Inter; }\n", "a.css").length, 1);
+  // Size and weight tokens in --font-* are not families, so Inter alone still fires.
+  assert.deepStrictEqual(rulesFor(":root { --font-size-base: 16px; --font-weight-bold: 700; --font-line-tight: 1.25; }\nbody { font-family: Inter, sans-serif; }\n", "a.css").length, 1);
 });
 
 test("default-font stays quiet on pairings, lookalikes and native code", () => {
