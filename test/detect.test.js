@@ -770,6 +770,16 @@ test("vague-button catches Swift, Compose and Flutter buttons", () => {
   assert.deepStrictEqual(scanSource('Text("Save address")', "a.kt"), []);
 });
 
+test("vague-button catches CupertinoButton, FilledTonalButton and ElevatedButton.icon (issue #471)", () => {
+  const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
+  assert.deepStrictEqual(lines("Widget a() => CupertinoButton(onPressed: save, child: Text('Submit'));\n", "a.dart"), [1]);
+  assert.deepStrictEqual(lines("Widget b() => ElevatedButton.icon(onPressed: save, icon: Icon(Icons.send), label: Text('Submit'));\n", "a.dart"), [1]);
+  assert.deepStrictEqual(lines('@Composable\nfun Form() {\n  FilledTonalButton(onClick = { save() }) { Text("Submit") }\n}\n', "a.kt"), [3]);
+  // Specific labels and a bare Text("Submit") stay quiet.
+  assert.deepStrictEqual(lines("Widget c() => CupertinoButton(child: Text('Save address'));\n", "a.dart"), []);
+  assert.deepStrictEqual(lines('Text("Submit")\n', "a.kt"), []);
+});
+
 test("vague-button catches SwiftUI trailing-closure Button { ... } label: { ... }", () => {
   const lines = (src) => scanSource(src, "a.swift").filter((f) => f.rule === "vague-button").map((f) => f.line);
   assert.deepStrictEqual(lines('Button {\n  save()\n} label: {\n  Text("Submit")\n}\n'), [1]);
@@ -4941,6 +4951,40 @@ test("drawer-nav catches Android XML's DrawerLayout, androidx and support librar
   assert.deepStrictEqual(drawerLines("<FrameLayout>\n  <!-- <androidx.drawerlayout.widget.DrawerLayout /> -->\n</FrameLayout>\n"), []);
 });
 
+test("drawer-nav catches React Native's DrawerLayoutAndroid (issue #463)", () => {
+  const drawerLines = (src, file = "Drawer.tsx") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  const flagged = [
+    'import { DrawerLayoutAndroid, Text } from "react-native";',
+    "export const Home = () => (",
+    '  <DrawerLayoutAndroid drawerWidth={300} renderNavigationView={() => <Text>Inbox</Text>}>',
+    "    <Text>Home</Text>",
+    "  </DrawerLayoutAndroid>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(flagged), [3]);
+
+  const importOnly = [
+    'import { DrawerLayoutAndroid, Text, View } from "react-native";',
+    "export const Home = () => <View><Text>Home</Text></View>;",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(importOnly), []);
+
+  const typeOnly = [
+    'import { useRef } from "react";',
+    'import type { DrawerLayoutAndroid } from "react-native";',
+    "export const useDrawer = () => useRef<DrawerLayoutAndroid>(null);",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(typeOnly), []);
+  assert.deepStrictEqual(drawerLines('const ref = useRef <DrawerLayoutAndroid>(null);\n'), []);
+  assert.deepStrictEqual(drawerLines('const ref = useRef<DrawerLayoutAndroid | null>(null);\n'), []);
+  assert.deepStrictEqual(drawerLines('<DrawerLayoutAndroid\n  ref={drawer}\n  renderNavigationView={nav}>\n</DrawerLayoutAndroid>\n'), [1]);
+  assert.deepStrictEqual(drawerLines('<View>Hello<DrawerLayoutAndroid /></View>\n'), [1]);
+
+  assert.deepStrictEqual(drawerLines("// <DrawerLayoutAndroid drawerWidth={300} />\n"), []);
+});
+
 test("decorative-pulse flags animate-bounce and looping CSS keyframe badges, not spinners (issue #383)", () => {
   const pulse = (src, file) => scanSource(src, file).filter((f) => f.rule === "decorative-pulse").map((f) => f.rule);
   // Tailwind bounce is reported like ping, guarded or not.
@@ -5572,4 +5616,62 @@ test("unvirtualized-list catches List.generate in a Flutter scroll view (issue #
   // A horizontal scroller stays quiet, like the .map( form.
   assert.deepStrictEqual(lines("SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: List.generate(chips.length, (i) => Chip(chips[i]))))"), []);
   assert.deepStrictEqual(lines("ListView(scrollDirection: Axis.horizontal, children: List.generate(chips.length, (i) => Chip(chips[i])))"), []);
+});
+
+test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issue #497)", () => {
+  const rules = (src, file) => scanSource(src, file, { kind: "web" }).map((f) => f.rule);
+  const shadcn = 'function Skeleton({ className, ...props }) {\n  return <div data-slot="skeleton" className={cn("bg-accent animate-pulse rounded-md", className)} {...props} />\n}\n';
+  assert.deepStrictEqual(rules(shadcn, "components/ui/skeleton.tsx"), []);
+  // Older shadcn pulses on bg-primary/10.
+  assert.deepStrictEqual(rules('<div className="animate-pulse rounded-md bg-primary/10" />\n', "a.tsx"), []);
+  // The word skeleton in the tag, not the class string: the tag name, data-slot, or the file name.
+  assert.deepStrictEqual(rules('<Skeleton className="h-4 w-32 animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<div data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<div className="animate-pulse bg-white/10" />\n', "src/Skeleton.tsx"), []);
+  // An arrow inside an attribute does not end the tag early.
+  assert.deepStrictEqual(rules('<div ref={(el) => track(el)} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // Nor does a comparison in an expression, a ">" in a quoted value, or a "<" comparison inside the tag.
+  assert.deepStrictEqual(rules('<Skeleton hidden={count > 0} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton title="a > b" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton hidden={a<b} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // A comparison is not a tag: n<skeletonCount does not make the pulse a skeleton.
+  assert.deepStrictEqual(rules('const classes = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<Skeleton />\nconst c = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const classes = n <skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const classes = n < skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // Division and >= after the name are arithmetic, not a self-closing tag or a tag end.
+  assert.deepStrictEqual(rules('const classes = n <skeletonCount / 2 ? "animate-pulse bg-green-500" : "";\nconst exceeds = n > 0;\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const ok = n <skeletonCount >= 0;\nconst classes = ok ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // A skeleton right after JSX text, or after a nested tag in one of its attributes, is still found.
+  assert.deepStrictEqual(rules('<div>Loading<Skeleton className="animate-pulse bg-white/10" /></div>\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton icon={<Icon />} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton\n  icons={[' + Array(20).fill("<I />").join(", ") + ']}\n  className="animate-pulse bg-white/10"\n/>\n', "a.tsx"), []);
+  const longIcons = Array(12).fill('<I title="0123456789012345678901234567890123456789" />').join(", ");
+  assert.deepStrictEqual(rules(`<Skeleton icons={[${longIcons}]} className="animate-pulse bg-white/10" />\n`, "a.tsx"), []);
+  // A pulse inside a skeleton's children, not its tag, is judged on its own.
+  assert.deepStrictEqual(rules('<Skeleton>\n  <span className="animate-pulse bg-green-500" />\n</Skeleton>\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // A pulsing badge is still decoration, and still has no reduced-motion fallback.
+  assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500 rounded-full" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // "skeleton" in another tag, or in a file name that only contains it, does not count.
+  assert.deepStrictEqual(rules('<Skeleton />\n<span className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500" />\n', "src/no-skeleton-here.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // Only the tag name, data-slot and class or className are evidence; a title is not.
+  assert.deepStrictEqual(rules('<div title="skeleton" className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={cn("skeleton", "animate-pulse bg-white/10")} />\n', "a.tsx"), []);
+  // In a className expression, only its strings are class names, not the condition around them.
+  assert.deepStrictEqual(rules('<div className={n < skeletonCount / 2 ? "animate-pulse bg-green-500" : ""} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={cn("a", isSkeleton && "b", "animate-pulse bg-green-500")} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={loading ? "skeleton animate-pulse bg-white/10" : ""} />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<div className={page === "skeleton" ? "animate-pulse bg-green-500" : ""} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={"skeleton" != page ? "animate-pulse bg-green-500" : ""} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // A data-slot written as an expression still counts.
+  assert.deepStrictEqual(rules('<div data-slot={"skeleton"} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // A nested tag's attributes are not the outer tag's.
+  assert.deepStrictEqual(rules('<div icon={<Icon data-slot="skeleton" />} className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div icon={<Icon />} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // Another animation in the same class string still counts, even on a skeleton.
+  assert.deepStrictEqual(rules('<Skeleton className="animate-pulse hover:animate-ping bg-white/10" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className="animate-pulse animate-bounce bg-gray-200" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // animate-ping on a skeleton is not a loading pulse.
+  assert.deepStrictEqual(rules('<Skeleton className="animate-ping" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
 });

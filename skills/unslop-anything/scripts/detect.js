@@ -1069,6 +1069,72 @@ function cssTokens(value) {
 const DECORATIVE_ANIMATION_NAME = /(?:^|[-_])(?:pulse|ping|bounce|glow|breathe)(?:$|[-_])/i;
 const LOADING_ANIMATION_NAME = /(?:^|[-_])(?:spin|loader|loading|skeleton|shimmer)(?:$|[-_])/i;
 
+// A Tailwind animate-pulse class string that is a loading skeleton, for decorative-pulse and
+// reduced-motion. shadcn/ui's Skeleton (#497) pulses on a theme token (bg-accent, or bg-primary/10
+// in older versions) and says "skeleton" in its tag, its data-slot or its file name instead.
+function isSkeletonPulse(code, m, file) {
+  if (!/\banimate-pulse\b/.test(m[0])) return false;
+  // Only the pulse is a loading state: another animation in the same string (hover:animate-ping)
+  // still counts. animate-spin and animate-none are not flagged by either rule anyway.
+  if (/\banimate-(?:\[|(?!(?:pulse|spin|none)\b)[\w-])/.test(m[0])) return false;
+  if (/\bbg-(?:gray|slate|zinc|neutral|stone|muted|accent)\b|\bbg-primary\/\d+|skeleton/i.test(m[0])) return true;
+  if (/(?:^|[\\/])skeleton\.[\w.]+$/i.test(file || "")) return true;
+  // Otherwise, the opening tag that owns the class string: the nearest "<Name" before it whose
+  // tag, read by walkTag, is still open at the string. walkTag skips quoted values and {...}
+  // expressions, so count > 0, () => x and a nested icon={<Icon />} do not end the tag early,
+  // and a tag that closed before the string (an unrelated <Skeleton />) is passed over. Only the
+  // tag name, data-slot and class or className count, so title="skeleton" does not.
+  const owner = ownerTag(code, m.index);
+  if (owner === null) return false;
+  if (/^<[\w.:-]*skeleton/i.test(owner)) return true;
+  // In a {...} value only its string literals are values: n < skeletonCount ? ... is a condition,
+  // and so is a literal compared with ===, !==, == or != (page === "skeleton" ? ...).
+  for (const a of matches(/(?:^|\s)(?:data-slot|className|class)\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i, owner)) {
+    if (a[1][0] !== "{") {
+      if (/skeleton/i.test(a[1])) return true;
+      continue;
+    }
+    for (const v of matches(/"[^"]*"|'[^']*'|`[^`]*`/, a[1])) {
+      const before = a[1].slice(0, v.index);
+      const after = a[1].slice(v.index + v[0].length);
+      if (/[=!]==?\s*$/.test(before) || /^\s*[=!]==?/.test(after)) continue;
+      if (/skeleton/i.test(v[0])) return true;
+    }
+  }
+  return false;
+}
+
+// The text of the opening tag that holds the string at `index`, or null. A candidate must look
+// like a tag: "<", a name, then an attribute, "{", "/>" or ">" (not ">="), so a comparison such as
+// n <skeletonCount ? ... is not one. Reads stay inside a window, and the walks share a budget of
+// characters read. Tags that closed before the string (icons={[<I />, <I />]}) do not overlap, so
+// together they fit in the window and cannot use the budget up; only overlapping or unclosed
+// candidates can, and the budget keeps a file full of class strings linear.
+function ownerTag(code, index) {
+  const start = Math.max(0, index - 1000);
+  const win = code.slice(start, index + 1000);
+  const at = index - start;
+  let open = win.lastIndexOf("<", at);
+  for (let budget = 4 * 1000; open !== -1 && budget > 0; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
+    if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{]|\/>|>(?!=)|$)/.test(win.slice(open, open + 80))) continue;
+    const expressions = [];
+    const end = walkTag(win, open + 1, undefined, (s, e) => expressions.push([s, e]));
+    if (end !== -1 && end > at) {
+      // The tag's own attributes only: every {...} expression except a data-slot, class or
+      // className value is blanked, so a nested icon={<Icon data-slot="skeleton" />} says nothing
+      // about this tag.
+      let own = win.slice(open, end + 1);
+      for (const [s, e] of expressions) {
+        if (/(?:^|\s)(?:data-slot|className|class)\s*=\s*\{$/.test(win.slice(Math.max(open, s - 40), s))) continue;
+        own = own.slice(0, s - open) + " ".repeat(e - s) + own.slice(e - open);
+      }
+      return own;
+    }
+    budget -= (end === -1 ? win.length : end) - open;
+  }
+  return null;
+}
+
 function decorativeAnimationName(value) {
   const name = value.trim().replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, "$1$2");
   return DECORATIVE_ANIMATION_NAME.test(name) ? name : null;
@@ -2353,7 +2419,8 @@ const rules = [
     message: "Hamburger menu or navigation drawer. It hides the top destinations behind a tap.",
     fix: "Ask first. Use tabs for three to five peer destinations; keep a drawer only for many destinations or a large-screen rail.",
     find({ code }) {
-      const re = /["']line\.(?:3\.horizontal|horizontal\.3)["']|\bIcons\.(?:Default\.|Filled\.|Outlined\.|Rounded\.|Sharp\.)?Menu\b|\bIcons\.menu(?:_rounded|_outlined|_sharp)?\b|\bCupertinoIcons\.(?:bars|line_horizontal_3)\b|\b(?:name|icon)=["'](?:menu(?:-outline|-sharp)?|bars)["']|\bcreateDrawerNavigator\b|from\s+["']expo-router\/drawer["']|\b(?:(?:Modal|Dismissible)NavigationDrawer|ModalDrawer)\s*\(|\b(?:drawer|endDrawer):\s*(?:const\s+)?\w*Drawer\b|<ion-menu\b|<IonMenu(?:Button|Toggle)?\b|<(?:q-drawer|QDrawer)(?![\w-])|<(?:mat-sidenav|mat-drawer)(?![\w-])|<(?:v-navigation-drawer|VNavigationDrawer)(?![\w-])|\bBars3(?:BottomLeft|BottomRight|CenterLeft)?Icon\b|\bIconMenu2\b|<(?:androidx\.drawerlayout\.widget|android\.support\.v4\.widget)\.DrawerLayout\b/;
+      // Issue #463: match JSX <DrawerLayoutAndroid tags while skipping TypeScript generics like useRef<DrawerLayoutAndroid>(null).
+      const re = /["']line\.(?:3\.horizontal|horizontal\.3)["']|\bIcons\.(?:Default\.|Filled\.|Outlined\.|Rounded\.|Sharp\.)?Menu\b|\bIcons\.menu(?:_rounded|_outlined|_sharp)?\b|\bCupertinoIcons\.(?:bars|line_horizontal_3)\b|\b(?:name|icon)=["'](?:menu(?:-outline|-sharp)?|bars)["']|\bcreateDrawerNavigator\b|from\s+["']expo-router\/drawer["']|\b(?:(?:Modal|Dismissible)NavigationDrawer|ModalDrawer)\s*\(|\b(?:drawer|endDrawer):\s*(?:const\s+)?\w*Drawer\b|<ion-menu\b|<IonMenu(?:Button|Toggle)?\b|<(?:q-drawer|QDrawer)(?![\w-])|<(?:mat-sidenav|mat-drawer)(?![\w-])|<(?:v-navigation-drawer|VNavigationDrawer)(?![\w-])|\bBars3(?:BottomLeft|BottomRight|CenterLeft)?Icon\b|\bIconMenu2\b|<(?:androidx\.drawerlayout\.widget|android\.support\.v4\.widget)\.DrawerLayout\b|<DrawerLayoutAndroid(?=\s+[A-Za-z_{]|\s*\/|\s*>(?!\s*[(\[,;|&=?)>]))/;
       const formField = /^(?:input|select|textarea|option|form|button|fieldset|output|meta|iframe|object|param|map|slot|details)$/i;
       for (const m of matches(re, code)) {
         if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
@@ -2608,10 +2675,10 @@ const rules = [
     stacks: ["js", "web", "css"],
     message: "Pulsing or pinging element that is not a loading skeleton.",
     fix: "Animate only what is live or loading. Remove looping motion from badges, dots, and buttons.",
-    find({ code, stack }) {
+    find({ code, stack, file }) {
       const hits = [];
       if (stack !== "css") for (const m of matches(/["'`][^"'`\n]*\banimate-(?:pulse|ping|bounce)\b[^"'`\n]*["'`]/, code)) {
-        if (/\banimate-pulse\b/.test(m[0]) && /\bbg-(?:gray|slate|zinc|neutral|stone|muted)\b|skeleton/i.test(m[0])) continue;
+        if (isSkeletonPulse(code, m, file)) continue;
         hits.push(m.index);
       }
       // Plain CSS (#383): a rule whose animation loops forever on a decorative
@@ -2634,7 +2701,7 @@ const rules = [
     stacks: ["js", "web", "css"],
     message: "Animation with no prefers-reduced-motion fallback (first use in this file).",
     fix: "Add a @media (prefers-reduced-motion: reduce) fallback, guard the class with a motion-reduce: variant, or check useReducedMotion() / AccessibilityInfo in JS.",
-    find({ code, stack }) {
+    find({ code, stack, file }) {
       // Reported once per file, like transition-all: a missing fallback
       // is usually a habit, not a one-off. A fallback anywhere in the
       // file covers it, so the check is file-wide.
@@ -2651,7 +2718,7 @@ const rules = [
       // skeleton pulses are loading states, like decorative-pulse.
       for (const m of matches(/["'`][^"'`\n]*\banimate-(?:(?!spin\b)(?!none\b)[\w-]+|\[[^\s"'`\]]+\])[^"'`\n]*["'`]/, code)) {
         if (/\bmotion-(?:safe|reduce):/.test(m[0])) continue;
-        if (/\banimate-pulse\b/.test(m[0]) && /\bbg-(?:gray|slate|zinc|neutral|stone|muted)\b|skeleton/i.test(m[0])) continue;
+        if (isSkeletonPulse(code, m, file)) continue;
         hits.push(m.index);
         break;
       }
@@ -3178,7 +3245,9 @@ const rules = [
         }
         return false;
       };
-      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledButton|Button)\s*\(/, code)) {
+      // CupertinoButton, FilledTonalButton and named constructors such as
+      // ElevatedButton.icon are buttons too (#471).
+      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?\s*\(/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
         let end = closeOf(code, open);
