@@ -5714,3 +5714,17 @@ test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient
     [],
   );
 });
+
+test("zoom-disabled reads user-scalable=false and any letter case (issue #514)", () => {
+  // Issue #514: browsers read any user-scalable keyword but yes as no, and viewport keys and values ignore case.
+  const lines = (content) =>
+    scanSource(`<meta name="viewport" content="width=device-width, ${content}">\n`, "index.html", { kind: "web" })
+      .filter((f) => f.rule === "zoom-disabled")
+      .map((f) => f.line);
+  for (const content of ["user-scalable=false", "user-scalable=NO", "USER-SCALABLE=no", "User-Scalable = False"]) {
+    assert.deepStrictEqual(lines(content), [1], content);
+  }
+  for (const content of ["user-scalable=yes", "user-scalable=1", "user-scalable=device-width", "USER-SCALABLE=YES"]) {
+    assert.deepStrictEqual(lines(content), [], content);
+  }
+});
