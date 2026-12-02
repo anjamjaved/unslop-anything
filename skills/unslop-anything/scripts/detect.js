@@ -1074,14 +1074,20 @@ const LOADING_ANIMATION_NAME = /(?:^|[-_])(?:spin|loader|loading|skeleton|shimme
 // in older versions) and says "skeleton" in its tag, its data-slot or its file name instead.
 function isSkeletonPulse(code, m, file) {
   if (!/\banimate-pulse\b/.test(m[0])) return false;
+  // Only the pulse is a loading state: another animation in the same string (hover:animate-ping)
+  // still counts. animate-spin and animate-none are not flagged by either rule anyway.
+  if (/\banimate-(?:\[|(?!(?:pulse|spin|none)\b)[\w-])/.test(m[0])) return false;
   if (/\bbg-(?:gray|slate|zinc|neutral|stone|muted|accent)\b|\bbg-primary\/\d+|skeleton/i.test(m[0])) return true;
   if (/(?:^|[\\/])skeleton\.[\w.]+$/i.test(file || "")) return true;
   // Otherwise, the opening tag that owns the class string: the nearest "<Name" before it whose
   // tag, read by walkTag, is still open at the string. walkTag skips quoted values and {...}
   // expressions, so count > 0, () => x and a nested icon={<Icon />} do not end the tag early,
-  // and a tag that closed before the string (an unrelated <Skeleton />) is passed over.
+  // and a tag that closed before the string (an unrelated <Skeleton />) is passed over. Only the
+  // tag name, data-slot and class or className count, so title="skeleton" does not.
   const owner = ownerTag(code, m.index);
-  return owner !== null && /skeleton/i.test(owner);
+  if (owner === null) return false;
+  if (/^<[\w.:-]*skeleton/i.test(owner)) return true;
+  return /(?:^|\s)(?:data-slot|className|class)\s*=\s*(?:"[^"]*skeleton|'[^']*skeleton|\{[^}]*skeleton)/i.test(owner);
 }
 
 // The text of the opening tag that holds the string at `index`, or null. A candidate must look
