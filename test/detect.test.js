@@ -150,6 +150,17 @@ test("fixed-text-size skips Swift files that build for macOS only", () => {
   assert.deepStrictEqual(scanSource("import AppKit\n" + other, "a.swift").map((f) => f.rule), expected);
 });
 
+test("fixed-text-size flags Flutter textScaleFactor: 1 and TextScaler.linear(1) (issue #456)", () => {
+  const linesOf = (src) => scanSource(src, "scale.dart").filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
+  const src = [
+    "final a = Text('Hi', textScaleFactor: 1.0);",
+    "final b = MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0));",
+    "final c = Text('Hi', textScaleFactor: 1.5);",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(linesOf(src), [1, 2]);
+});
+
 test("commented-out code is ignored", () => {
   const src = '// <LinearGradient colors={["#7C3AED", "#EC4899"]} />\n/* Oops! Something went wrong */\n';
   assert.deepStrictEqual(scanSource(src, "a.tsx"), []);
