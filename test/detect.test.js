@@ -5724,7 +5724,7 @@ test("zoom-disabled reads user-scalable=false and any letter case (issue #514)",
   for (const content of ["user-scalable=false", "user-scalable=NO", "USER-SCALABLE=no", "User-Scalable = False"]) {
     assert.deepStrictEqual(lines(content), [1], content);
   }
-  for (const content of ["user-scalable=yes", "user-scalable=1", "user-scalable=device-width", "USER-SCALABLE=YES", "USER-SCALABLE=01"]) {
+  for (const content of ["user-scalable=yes", "user-scalable=1", "user-scalable=device-width", "USER-SCALABLE=YES", "USER-SCALABLE=01", "MAXIMUM-SCALE=1e1"]) {
     assert.deepStrictEqual(lines(content), [], content);
   }
   // An attribute that only ends in the key is not a viewport setting.

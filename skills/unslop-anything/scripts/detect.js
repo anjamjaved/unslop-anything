@@ -3105,7 +3105,7 @@ const rules = [
     fix: "Remove maximum-scale and user-scalable from the viewport. If inputs zoom on focus in iOS, give them a 16px font size instead.",
     find({ code }) {
       // Viewport keys and values ignore case, and browsers read user-scalable=false as no (issue #514).
-      const viewport = matches(/(?<![\w-])(?:user-scalable\s*=\s*(?:no|false|0(?!\d))|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.]))/i, code);
+      const viewport = matches(/(?<![\w-])(?:user-scalable\s*=\s*(?:no|false|0(?!\d))|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.e]))/i, code);
       const props = matches(/userScalable:\s*false|maximumScale:\s*1(?:\.0+)?(?![\d.])/, code);
       return [...viewport, ...props].map((m) => m.index).sort((a, b) => a - b);
     },
