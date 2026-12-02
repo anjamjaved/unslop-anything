@@ -4968,6 +4968,8 @@ test("drawer-nav catches React Native's DrawerLayoutAndroid (issue #463)", () =>
   ].join("\n");
   assert.deepStrictEqual(drawerLines(typeOnly), []);
   assert.deepStrictEqual(drawerLines('const ref = useRef <DrawerLayoutAndroid>(null);\n'), []);
+  assert.deepStrictEqual(drawerLines('const ref = useRef<DrawerLayoutAndroid | null>(null);\n'), []);
+  assert.deepStrictEqual(drawerLines('<DrawerLayoutAndroid\n  ref={drawer}\n  renderNavigationView={nav}>\n</DrawerLayoutAndroid>\n'), [1]);
   assert.deepStrictEqual(drawerLines('<View>Hello<DrawerLayoutAndroid /></View>\n'), [1]);
 
   assert.deepStrictEqual(drawerLines("// <DrawerLayoutAndroid drawerWidth={300} />\n"), []);
