@@ -333,6 +333,7 @@ const GOLDEN = {
   "android/AndroidManifest.xml": ["back-gesture:6"],
   "android/activity_main.xml": ["fixed-text-size:11"],
   "android/strings.xml": ["emoji-icon:4"],
+  "web/Blob.tsx": ["decorative-blob:3"],
   "web/Card.svelte": ["clickable-div:7", "img-no-alt:9", "transition-all:7"],
   "web/Hero.astro": ["clickable-div:8", "img-no-alt:10", "transition-all:8", "hover-scale:8"],
   "web/Ionic.html": ["nested-cards:17"],

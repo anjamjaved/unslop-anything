@@ -5923,3 +5923,19 @@ test("back-gesture catches UIKit navigation item back-button hiding (issue #517)
   assert.deepStrictEqual(hits("// navigationItem.hidesBackButton = true\n"), []);
   assert.deepStrictEqual(hits("otherNavigationItem.hidesBackButton = true\n"), []);
 });
+
+test("decorative-blob flags blurred colored blobs and stays quiet otherwise (issue #393)", () => {
+  const blobLines = (src) =>
+    scanSource(src, "Hero.tsx", { kind: "web" }).filter((f) => f.rule === "decorative-blob").map((f) => f.line);
+  const hero = `export const Hero = () => (
+  <div className="relative">
+    <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-purple-500/30 blur-3xl" />
+    <div className="pointer-events-none absolute right-0 top-1/3 size-96 rounded-full bg-indigo-400 opacity-20 blur-[120px]" />
+  </div>
+);
+`;
+  assert.deepStrictEqual(blobLines(hero), [3, 4]);
+  assert.deepStrictEqual(blobLines(`<div className="backdrop-blur-xl rounded-full bg-white/10" />\n`), []);
+  assert.deepStrictEqual(blobLines(`<img className="absolute inset-0 blur-sm" src="a.jpg" />\n`), []);
+  assert.deepStrictEqual(blobLines(`<div className="absolute rounded-full blur-3xl bg-zinc-200" />\n`), []);
+});

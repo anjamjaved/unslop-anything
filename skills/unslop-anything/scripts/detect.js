@@ -2668,6 +2668,31 @@ const rules = [
     },
   },
   {
+    // Blurred colored blob behind a hero (#393). A Tailwind class string with
+    // an absolute or fixed, fully rounded, heavily blurred, colored element.
+    // backdrop-blur-* is glass-everywhere, and gray-family blobs are neutral.
+    id: "decorative-blob",
+    family: "looks-generated",
+    severity: "minor",
+    stacks: ["js", "web"],
+    message: "Blurred colored blob behind a hero, the old default decoration.",
+    fix: "Remove the blob. If the page needs depth, use a real image or a plain gradient that says something about the product.",
+    find({ code }) {
+      const hits = [];
+      for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
+        const c = m[0];
+        if (!/(?<![\w-])(?:absolute|fixed)(?![\w-])/.test(c)) continue;
+        if (!/(?<![\w-])rounded-full(?![\w-])/.test(c)) continue;
+        const arbitrary = /(?<![\w-])blur-\[(\d+)px\](?![\w-])/.exec(c);
+        const largeBlur = /(?<![\w-])blur-(?:2xl|3xl)(?![\w-])/.test(c) || (arbitrary && +arbitrary[1] >= 40);
+        if (!largeBlur) continue;
+        if (!/(?<![\w-])bg-(?!(?:gray|slate|zinc|neutral|stone)-)[a-z]+-\d{2,3}(?:\/\d+)?(?![\w-])/.test(c)) continue;
+        hits.push(m.index);
+      }
+      return hits;
+    },
+  },
+  {
     id: "transition-all",
     family: "motion",
     severity: "minor",

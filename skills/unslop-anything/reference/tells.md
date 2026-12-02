@@ -65,7 +65,7 @@ The 2023 look. Easy to spot, and most models have learned to avoid it unless tol
 
 - Purple, indigo, or blue-to-pink gradients on heroes, buttons, or backgrounds [`slop-gradient`]
 - The project template's color left as the theme: Flutter's `Colors.deepPurple` seed, Android Studio's `Purple40` [`template-theme`]
-- Gradient text [`gradient-text`], glow shadows [`glow-shadow`], decorative blobs, glass on everything [`glass-everywhere`]
+- Gradient text [`gradient-text`], glow shadows [`glow-shadow`], decorative blobs [`decorative-blob`], glass on everything [`glass-everywhere`]
 - Sparkle icons [`sparkle-icon`], or emoji standing in for icons [`emoji-icon`]
 - Lucide's stock feature icons (`Zap`, `Rocket`, `Shield`, `Star`) at the default size and stroke, standing in for "a feature" [`default-lucide`]
 - Cards inside cards [`nested-cards`]
