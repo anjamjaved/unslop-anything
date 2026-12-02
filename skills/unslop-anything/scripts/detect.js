@@ -2539,7 +2539,15 @@ const rules = [
     find({ code, stack }) {
       const hits = [];
       for (const m of matches(/["'`][^"'`\n]*\buppercase\b[^"'`\n]*["'`]/, code)) {
-        if (/\btracking-(?:wide|wider|widest|\[(?:\d|\.\d))/.test(m[0])) hits.push(m.index);
+        if (/\btracking-(?:wide|wider|widest|\[(?:\d|\.\d))/.test(m[0])) {
+          // Small tracked capitals are the standard style for table column
+          // headers, not a section eyebrow (#500).
+          const lt = code.lastIndexOf("<", m.index);
+          const name = lt === -1 ? null : /^<[A-Za-z][\w:.-]*/.exec(code.slice(lt, lt + 80));
+          const close = name ? tagEnd(code, lt + name[0].length) : -1;
+          if (name && close > m.index && /^(?:th|TableHead)$/.test(name[0].slice(1))) continue;
+          hits.push(m.index);
+        }
       }
       if (stack === "js") {
         for (const m of matches(/textTransform:\s*["']uppercase["']/, code)) {
@@ -2553,6 +2561,11 @@ const rules = [
           const open = code.lastIndexOf("{", m.index);
           const close = code.indexOf("}", m.index);
           const block = code.slice(open, close === -1 ? undefined : close);
+          // A rule targeting a table header cell is not a section eyebrow (#500).
+          const selector = code.slice(code.lastIndexOf("}", open - 1) + 1, open);
+          if (/\bthead\b/.test(selector)) continue;
+          const lastSegment = selector.trim().split(/[\s>+~,]/).filter(Boolean).pop() || "";
+          if (/^th\b/.test(lastSegment)) continue;
           if (/letter-spacing:\s*(?:(?:0?\.(?:0[5-9]|[1-9])\d*|[1-9][\d.]*)r?em|[1-9][\d.]*px)/.test(block)) hits.push(m.index);
         }
       }
