@@ -4284,6 +4284,21 @@ test("template-theme catches Next.js and Create React App starter leftovers", ()
   }
 });
 
+test("template-theme catches Nuxt and SvelteKit starter leftovers (issue #397)", () => {
+  const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "template-theme");
+
+  // Nuxt's welcome screen, from `npx nuxi init`.
+  assert.deepStrictEqual(rulesFor("<template>\n  <div>\n    <NuxtWelcome />\n  </div>\n</template>\n", "app.vue"), ["template-theme"]);
+  assert.deepStrictEqual(rulesFor("<template>\n  <nuxt-welcome />\n</template>\n", "app.vue"), ["template-theme"]);
+
+  // SvelteKit's demo theme property.
+  assert.deepStrictEqual(rulesFor(":root {\n  --color-theme-1: #ff3e00;\n  --color-theme-2: #4075a6;\n}\n", "app.css"), ["template-theme"]);
+
+  // Svelte's orange on its own, and a component that only starts with the name, stay quiet.
+  assert.deepStrictEqual(rulesFor(".badge { color: #ff3e00; }\n", "app.css"), []);
+  assert.deepStrictEqual(rulesFor("<template>\n  <NuxtWelcomeBanner />\n</template>\n", "app.vue"), []);
+});
+
 test("slop-gradient reads rgb() and hsl() stops", () => {
   const rulesFor = (src) => scanSource(src, "a.css").map((f) => f.rule).filter((r) => r === "slop-gradient");
   const flagged = [
