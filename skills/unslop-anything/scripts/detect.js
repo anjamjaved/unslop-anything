@@ -3107,13 +3107,15 @@ const rules = [
           || hasSpread
           || (stack === "web" && /\bv-bind\s*=\s*(?:"[^"]*\{\s*[^"]*\balt\s*(?::|[,}])[^"]*"|'[^']*\{\s*[^']*\balt\s*(?::|[,}])[^']*')/.test(tag))
           || (stack === "web" && /\s:?alt(?=[\s/>]|$)/.test(stripped));
-        // role="presentation" or role="none" is explicitly decorative. The
-        // leading whitespace keeps data-role and role inside another attribute
-        // value from counting; the value must be a static string (#399).
-        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i.exec(tag);
+        // role="presentation" or role="none" is explicitly decorative (axe
+        // image-alt agrees). Leading whitespace keeps data-role and a role=
+        // buried inside another attribute value from counting; the value must
+        // be a static string — quoted, unquoted HTML, or a JSX {"..."} /
+        // {'...'} / {`...`} literal (#399).
+        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\}|[^\s/>"'{=]+)/i.exec(tag);
         const decorative =
           roleAttr &&
-          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["']\s*(?:presentation|none)\s*["']\s*\})\s*$/i.test(
+          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["'`]\s*(?:presentation|none)\s*["'`]\s*\}|(?:presentation|none))\s*$/i.test(
             roleAttr[1],
           );
         if (!hasAlt && !decorative) hits.push(m.index);
