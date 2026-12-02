@@ -286,8 +286,8 @@ test("oops-error ignores Kotlin throw and Timber logs (issue #457)", () => {
 
 test("oops-error skips error constructor messages (issue #473)", () => {
   const src = [
-    'const load = () => Promise.reject(new Error("An unexpected error occurred"));',    
-  'const parse = () => new ParseError(',    
+    'const load = () => Promise.reject(new Error("An unexpected error occurred"));',
+    'const parse = () => new ParseError(',
     '  "An unexpected error occurred",',
     ');',
     'onFailure(new Error("An unexpected error occurred"));',
