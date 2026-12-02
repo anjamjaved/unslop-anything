@@ -1134,6 +1134,7 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ["val bg = Brush.verticalGradient(listOf(Color.White, Color.LightGray))\nval accent = Color(0xFF7C3AED)\n", "a.kt"],
     ['const g = ctx.createLinearGradient(0, 0, 200, 0);\ng.addColorStop(0, "#ffffff");\ng.addColorStop(1, "#f4f4f5");\nctx.strokeStyle = "#7c3aed";\n', "a.js"],
   ];
+  notStops.push(["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemGray.cgColor, UIColor.white.cgColor] }\n", "Layer.swift"]); // issue #468
   for (const [src, file] of notStops) assert.deepStrictEqual(gradientLines(src, file), [], src);
   // Purple stops wherever a gradient keeps them stay flagged: in the call, the
   // element's props, SVG <stop> children, or the canvas and Android calls that
@@ -1156,6 +1157,8 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ['const g =\n  ctx.createLinearGradient(0, 0, 1, 0);\ng.addColorStop(0, "#7c3aed");\n', "a.js", [2]],
     // Another gradient built before this one's stops are added.
     ['const a = ctx.createLinearGradient(0, 0, 1, 0);\nconst b = ctx.createLinearGradient(0, 0, 1, 0);\na.addColorStop(0, "#7c3aed");\nb.addColorStop(0, "#ffffff");\n', "a.js", [1]],
+    // UIKit CAGradientLayer keeps its colors on the variable (issue #468).
+    ["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] }\n", "Layer.swift", [2]],
     // A colors assignment that spans lines.
     ["val d = GradientDrawable()\nd.colors = intArrayOf(\n  0xFF7C3AED.toInt()\n)\n", "a.kt", [1]],
     // A reassigned variable: each gradient keeps only its own stops.
