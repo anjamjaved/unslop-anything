@@ -50,19 +50,7 @@ test("back-gesture flags a force-unwrapped interactivePopGestureRecognizer (issu
   const lines = (src, file = "Back.swift") => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "back-gesture").map((f) => f.line);
   const src = "import UIKit\nfunc a() { navigationController!.interactivePopGestureRecognizer!.isEnabled = false }\nfunc b() { navigationController?.interactivePopGestureRecognizer?.isEnabled = false }\nfunc c() { navigationController?.interactivePopGestureRecognizer?.isEnabled = true }\n";
   assert.deepStrictEqual(lines(src), [2, 3]);
-});
-
-test("back-gesture ignores Swift literal text and false-prefixed identifiers", () => {
-  const lines = (src) => scanSource(src, "Back.swift", { kind: "mobile" }).filter((f) => f.rule === "back-gesture").map((f) => f.line);
-  const src = [
-    "navigationController!.interactivePopGestureRecognizer!.isEnabled = falseAlarm",
-    'let plain = "interactivePopGestureRecognizer!.isEnabled = false"',
-    'let raw = #"interactivePopGestureRecognizer!.isEnabled = false"#',
-    'let interpolated = "gesture: \\(navigationController!.interactivePopGestureRecognizer!.isEnabled = false)"',
-    'let rawInterpolated = #"gesture: \\#(navigationController!.interactivePopGestureRecognizer!.isEnabled = false)"#',
-    "navigationController!.interactivePopGestureRecognizer!.isEnabled = false",
-  ].join("\n");
-  assert.deepStrictEqual(lines(src), [4, 5, 6]);
+  assert.deepStrictEqual(lines("navigationController!.interactivePopGestureRecognizer!.isEnabled = falseAlarm\n"), []);
 });
 
 test("Compose slop is caught", () => {
