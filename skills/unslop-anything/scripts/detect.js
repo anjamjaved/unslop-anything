@@ -1103,8 +1103,18 @@ function ownerTag(code, index) {
   let open = win.lastIndexOf("<", at);
   for (let budget = 4 * 1000; open !== -1 && budget > 0; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
     if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{]|\/>|>(?!=)|$)/.test(win.slice(open, open + 80))) continue;
-    const end = walkTag(win, open + 1);
-    if (end !== -1 && end > at) return win.slice(open, end + 1);
+    const expressions = [];
+    const end = walkTag(win, open + 1, undefined, (s, e) => expressions.push([s, e]));
+    if (end !== -1 && end > at) {
+      // The tag's own attributes only: every {...} expression except a class or className value
+      // is blanked, so a nested icon={<Icon data-slot="skeleton" />} says nothing about this tag.
+      let own = win.slice(open, end + 1);
+      for (const [s, e] of expressions) {
+        if (/\b(?:className|class)\s*=\s*\{$/.test(win.slice(Math.max(open, s - 40), s))) continue;
+        own = own.slice(0, s - open) + " ".repeat(e - s) + own.slice(e - open);
+      }
+      return own;
+    }
     budget -= (end === -1 ? win.length : end) - open;
   }
   return null;

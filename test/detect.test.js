@@ -5603,6 +5603,9 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   // Only the tag name, data-slot and class or className are evidence; a title is not.
   assert.deepStrictEqual(rules('<div title="skeleton" className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('<div className={cn("skeleton", "animate-pulse bg-white/10")} />\n', "a.tsx"), []);
+  // A nested tag's attributes are not the outer tag's.
+  assert.deepStrictEqual(rules('<div icon={<Icon data-slot="skeleton" />} className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div icon={<Icon />} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
   // Another animation in the same class string still counts, even on a skeleton.
   assert.deepStrictEqual(rules('<Skeleton className="animate-pulse hover:animate-ping bg-white/10" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('<div className="animate-pulse animate-bounce bg-gray-200" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
