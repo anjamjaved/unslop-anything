@@ -4873,6 +4873,10 @@ test("focus-removed judges a CSS outline: none by its own rule, not the whole fi
   assert.deepStrictEqual(lines("@media print {\n  .btn:focus { outline: none; }\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@media screen {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@supports selector(:focus-visible) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  // Container names keep their case, at-rule and media keywords do not.
+  assert.deepStrictEqual(lines("@container Card (min-width: 1px) {\n  .btn:focus { outline: none; }\n}\n@container card (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), [2]);
+  assert.deepStrictEqual(lines("@CONTAINER Card (min-width: 1px) {\n  .btn:focus { outline: none; }\n}\n@container Card (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@MEDIA (MIN-WIDTH: 1px) {\n  .btn:focus { outline: none; }\n}\n@media (min-width: 1px) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply px-4; }\n"), [1]);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply ring-0; }\n"), [1]);
   assert.deepStrictEqual(lines(".a:focus:not(:focus-visible), .b:focus:not(:focus-visible) { outline: none; }\n"), []);
