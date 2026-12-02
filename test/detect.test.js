@@ -4869,6 +4869,12 @@ test("focus-removed judges a CSS outline: none by its own rule, not the whole fi
   assert.deepStrictEqual(lines(".nav :focus { outline: none; }\n.nav :focus-visible { outline: 2px solid; }\n"), []);
   assert.deepStrictEqual(lines("body:focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
   assert.deepStrictEqual(lines(".a:focus-visible, .card:focus { outline: none; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@media print {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), [1]);
+  assert.deepStrictEqual(lines("@media print {\n  .btn:focus { outline: none; }\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@media screen {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n@supports selector(:focus-visible) {\n  .btn:focus-visible { outline: 2px solid; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply px-4; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @apply ring-0; }\n"), [1]);
   assert.deepStrictEqual(lines(".a:focus:not(:focus-visible), .b:focus:not(:focus-visible) { outline: none; }\n"), []);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n.btn:hover:focus-visible { outline: 2px solid; }\n"), [1]);
   // A ring from a mixin cannot be read, so it counts as the replacement in a focus rule.
@@ -4882,6 +4888,10 @@ test("focus-removed judges a CSS outline: none by its own rule, not the whole fi
   assert.deepStrictEqual(lines(".a { &:focus { outline: none; } }\n.a:focus-visible { outline: 2px solid; }\n", "a.scss"), []);
   assert.deepStrictEqual(lines(".a:focus { outline: none; }\n.a { &:focus-visible { outline: 2px solid; } }\n", "a.scss"), []);
   assert.deepStrictEqual(lines(".a { &:focus { outline: none; } }\n", "a.scss"), [1]);
+  assert.deepStrictEqual(lines("@mixin spacing { padding: 1rem; }\n.btn:focus { outline: none; @include spacing; }\n", "a.scss"), [2]);
+  assert.deepStrictEqual(lines("@mixin halo($c) { box-shadow: 0 0 0 3px $c; }\n.btn:focus { outline: none; @include halo(blue); }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @include mixins.focus-ring; }\n", "a.scss"), []);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; @include spacing(2); }\n", "a.scss"), [1]);
 });
 
 test("focus-removed leaves a decimal outline width like outline: 0.125rem alone (issue #359)", () => {
