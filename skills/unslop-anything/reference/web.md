@@ -38,7 +38,7 @@ These break the web for real people. They are Critical or Noticeable, whatever t
 - Charts with a rainbow of colors inside one series, glowing bars, or placeholder data
 - A sidebar with an icon in a tinted square beside every item [`icon-tile`], or uneven row heights and gaps
 - Tables that are cards on desktop, or cards that should have been a table
-- `transition-all` [`transition-all`], cards that grow on hover [`hover-scale`], skeletons and dots that pulse or bounce forever [`decorative-pulse`]
+- `transition-all` [`transition-all`], cards that grow on hover [`hover-scale`], dots and badges that pulse or bounce forever (loading skeletons are fine) [`decorative-pulse`]
 - Modals for things that should be a page or an inline edit; toasts for errors the user has to act on
 
 ### Sites
