@@ -5584,6 +5584,9 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   assert.deepStrictEqual(rules('<Skeleton />\nconst c = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('const classes = n <skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('const classes = n < skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // Division and >= after the name are arithmetic, not a self-closing tag or a tag end.
+  assert.deepStrictEqual(rules('const classes = n <skeletonCount / 2 ? "animate-pulse bg-green-500" : "";\nconst exceeds = n > 0;\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const ok = n <skeletonCount >= 0;\nconst classes = ok ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // A skeleton right after JSX text, or after a nested tag in one of its attributes, is still found.
   assert.deepStrictEqual(rules('<div>Loading<Skeleton className="animate-pulse bg-white/10" /></div>\n', "a.tsx"), []);
   assert.deepStrictEqual(rules('<Skeleton icon={<Icon />} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);

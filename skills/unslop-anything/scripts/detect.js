@@ -1085,7 +1085,7 @@ function isSkeletonPulse(code, m, file) {
 }
 
 // The text of the opening tag that holds the string at `index`, or null. A candidate must look
-// like a tag: "<", a name, then an attribute, "{", "/" or ">", so a comparison such as
+// like a tag: "<", a name, then an attribute, "{", "/>" or ">" (not ">="), so a comparison such as
 // n <skeletonCount ? ... is not one. Reads stay inside a window and look at a few candidates,
 // so a file full of class strings stays linear.
 function ownerTag(code, index) {
@@ -1094,7 +1094,7 @@ function ownerTag(code, index) {
   const at = index - start;
   let open = win.lastIndexOf("<", at);
   for (let tries = 0; open !== -1 && tries < 8; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
-    if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{/>]|$)/.test(win.slice(open, open + 80))) continue;
+    if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{]|\/>|>(?!=)|$)/.test(win.slice(open, open + 80))) continue;
     tries++;
     const end = walkTag(win, open + 1);
     if (end === -1) continue;
