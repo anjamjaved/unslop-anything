@@ -5562,3 +5562,24 @@ test("ignorePaths reads *, ? and ** inside whole path segments (issue #418)", ()
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issue #497)", () => {
+  const rules = (src, file) => scanSource(src, file, { kind: "web" }).map((f) => f.rule);
+  const shadcn = 'function Skeleton({ className, ...props }) {\n  return <div data-slot="skeleton" className={cn("bg-accent animate-pulse rounded-md", className)} {...props} />\n}\n';
+  assert.deepStrictEqual(rules(shadcn, "components/ui/skeleton.tsx"), []);
+  // Older shadcn pulses on bg-primary/10.
+  assert.deepStrictEqual(rules('<div className="animate-pulse rounded-md bg-primary/10" />\n', "a.tsx"), []);
+  // The word skeleton in the tag, not the class string: the tag name, data-slot, or the file name.
+  assert.deepStrictEqual(rules('<Skeleton className="h-4 w-32 animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<div data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<div className="animate-pulse bg-white/10" />\n', "src/Skeleton.tsx"), []);
+  // An arrow inside an attribute does not end the tag early.
+  assert.deepStrictEqual(rules('<div ref={(el) => track(el)} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // A pulsing badge is still decoration, and still has no reduced-motion fallback.
+  assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500 rounded-full" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // "skeleton" in another tag, or in a file name that only contains it, does not count.
+  assert.deepStrictEqual(rules('<Skeleton />\n<span className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500" />\n', "src/no-skeleton-here.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // animate-ping on a skeleton is not a loading pulse.
+  assert.deepStrictEqual(rules('<Skeleton className="animate-ping" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+});

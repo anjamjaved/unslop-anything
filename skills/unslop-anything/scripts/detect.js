@@ -1069,6 +1069,25 @@ function cssTokens(value) {
 const DECORATIVE_ANIMATION_NAME = /(?:^|[-_])(?:pulse|ping|bounce|glow|breathe)(?:$|[-_])/i;
 const LOADING_ANIMATION_NAME = /(?:^|[-_])(?:spin|loader|loading|skeleton|shimmer)(?:$|[-_])/i;
 
+// A Tailwind animate-pulse class string that is a loading skeleton, for decorative-pulse and
+// reduced-motion. shadcn/ui's Skeleton (#497) pulses on a theme token (bg-accent, or bg-primary/10
+// in older versions) and says "skeleton" in its tag, its data-slot or its file name instead.
+function isSkeletonPulse(code, m, file) {
+  if (!/\banimate-pulse\b/.test(m[0])) return false;
+  if (/\bbg-(?:gray|slate|zinc|neutral|stone|muted|accent)\b|\bbg-primary\/\d+|skeleton/i.test(m[0])) return true;
+  if (/(?:^|[\\/])skeleton\.[\w.]+$/i.test(file || "")) return true;
+  // The tag the class string sits in, read within a bounded window so a file full of
+  // animate-pulse strings stays linear. An arrow (=>) inside an attribute does not close it.
+  const before = code.slice(Math.max(0, m.index - 1000), m.index);
+  const open = before.lastIndexOf("<");
+  if (open === -1 || !/^<[A-Za-z]/.test(before.slice(open, open + 2))) return false;
+  const head = before.slice(open);
+  if (/(?:^|[^=])>/.test(head)) return false;
+  const after = code.slice(m.index + m[0].length, m.index + m[0].length + 1000);
+  const close = after.search(/(?:^|[^=])>/);
+  return /skeleton/i.test(head + (close === -1 ? after : after.slice(0, close + 1)));
+}
+
 function decorativeAnimationName(value) {
   const name = value.trim().replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, "$1$2");
   return DECORATIVE_ANIMATION_NAME.test(name) ? name : null;
@@ -2607,10 +2626,10 @@ const rules = [
     stacks: ["js", "web", "css"],
     message: "Pulsing or pinging element that is not a loading skeleton.",
     fix: "Animate only what is live or loading. Remove looping motion from badges, dots, and buttons.",
-    find({ code, stack }) {
+    find({ code, stack, file }) {
       const hits = [];
       if (stack !== "css") for (const m of matches(/["'`][^"'`\n]*\banimate-(?:pulse|ping|bounce)\b[^"'`\n]*["'`]/, code)) {
-        if (/\banimate-pulse\b/.test(m[0]) && /\bbg-(?:gray|slate|zinc|neutral|stone|muted)\b|skeleton/i.test(m[0])) continue;
+        if (isSkeletonPulse(code, m, file)) continue;
         hits.push(m.index);
       }
       // Plain CSS (#383): a rule whose animation loops forever on a decorative
@@ -2633,7 +2652,7 @@ const rules = [
     stacks: ["js", "web", "css"],
     message: "Animation with no prefers-reduced-motion fallback (first use in this file).",
     fix: "Add a @media (prefers-reduced-motion: reduce) fallback, guard the class with a motion-reduce: variant, or check useReducedMotion() / AccessibilityInfo in JS.",
-    find({ code, stack }) {
+    find({ code, stack, file }) {
       // Reported once per file, like transition-all: a missing fallback
       // is usually a habit, not a one-off. A fallback anywhere in the
       // file covers it, so the check is file-wide.
@@ -2650,7 +2669,7 @@ const rules = [
       // skeleton pulses are loading states, like decorative-pulse.
       for (const m of matches(/["'`][^"'`\n]*\banimate-(?:(?!spin\b)(?!none\b)[\w-]+|\[[^\s"'`\]]+\])[^"'`\n]*["'`]/, code)) {
         if (/\bmotion-(?:safe|reduce):/.test(m[0])) continue;
-        if (/\banimate-pulse\b/.test(m[0]) && /\bbg-(?:gray|slate|zinc|neutral|stone|muted)\b|skeleton/i.test(m[0])) continue;
+        if (isSkeletonPulse(code, m, file)) continue;
         hits.push(m.index);
         break;
       }
