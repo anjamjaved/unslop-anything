@@ -51,6 +51,16 @@ test("back-gesture flags a force-unwrapped interactivePopGestureRecognizer (issu
   const src = "import UIKit\nfunc a() { navigationController!.interactivePopGestureRecognizer!.isEnabled = false }\nfunc b() { navigationController?.interactivePopGestureRecognizer?.isEnabled = false }\nfunc c() { navigationController?.interactivePopGestureRecognizer?.isEnabled = true }\n";
   assert.deepStrictEqual(lines(src), [2, 3]);
   assert.deepStrictEqual(lines("navigationController!.interactivePopGestureRecognizer!.isEnabled = falseAlarm\n"), []);
+  assert.deepStrictEqual(
+    lines('let text = "interactivePopGestureRecognizer!.isEnabled = false"'),
+    [],
+  );
+  assert.deepStrictEqual(
+    lines('let text = #"interactivePopGestureRecognizer!.isEnabled = false"#'),
+    [],
+  );
+  const rawInterpolation = String.raw`let s = #"\\#({ navigationController!.interactivePopGestureRecognizer?.isEnabled = false }())"#`;
+  assert.deepStrictEqual(lines(rawInterpolation), [1]);
 });
 
 test("Compose slop is caught", () => {

@@ -445,7 +445,7 @@ function skipTripleQuoted(text, i, raw) {
 // rules that care about a whole literal rather than text inside it. It keeps
 // JSX prose apostrophes, Swift interpolation and Swift raw strings from being
 // mistaken for ordinary quote delimiters.
-function stringLiterals(code, stack) {
+function stringLiterals(code, stack, interpolations = []) {
   const literals = [];
   const quoteStart = (i) =>
     (stack === "dart" && dartRawQuote(code, i)) || (!proseApostrophe(code, i) && (code[i] === '"' || code[i] === "'" || code[i] === "`"));
@@ -469,8 +469,9 @@ function stringLiterals(code, stack) {
       start: i,
       from: i + delimiter.length,
       closer: delimiter + "#".repeat(hashes),
+      hashes,
       escapes: hashes === 0 && !(triple && stack === "kotlin") && !(stack === "dart" && dartRawQuote(code, i)),
-      interpolates: stack === "swift" && quote === '"' && hashes === 0,
+      interpolates: stack === "swift" && quote === '"',
       lineBound: !triple && hashes === 0 && quote !== "`",
     };
   };
@@ -497,18 +498,22 @@ function stringLiterals(code, stack) {
       } else {
         if (c === "(") top.depth++;
         else if (c === ")") {
-          if (top.depth === 0) frames.pop();
+          if (top.depth === 0) {
+            if (Number.isInteger(top.interpolationStart)) {
+              interpolations.push({ start: top.interpolationStart, end: i });
+            }
+            frames.pop();
+          }
           else top.depth--;
         }
         i++;
       }
+    } else if (top.interpolates && code.startsWith(`\\${"#".repeat(top.hashes)}(`, i)) {
+      const opener = `\\${"#".repeat(top.hashes)}(`;
+      frames.push({ depth: 0, interpolationStart: i + opener.length });
+      i += opener.length;
     } else if (top.escapes && c === "\\") {
-      if (top.interpolates && code[i + 1] === "(") {
-        frames.push({ depth: 0 });
-        i += 2;
-      } else {
-        i += 2;
-      }
+      i += 2;
     } else if (code.startsWith(top.closer, i)) {
       literals.push({ start: top.start, from: top.from, contents: code.slice(top.from, i), closed: true });
       frames.pop();
@@ -1759,6 +1764,30 @@ function blankLiterals(code, stack, closedOnly = false) {
   return masked.join("");
 }
 
+function blankSwiftStringsExceptInterpolation(code) {
+  const interpolations = [];
+  const literals = stringLiterals(code, "swift", interpolations);
+  const literalChanges = new Int32Array(code.length + 1);
+  const interpolationChanges = new Int32Array(code.length + 1);
+  const addRange = (changes, start, end) => {
+    if (end <= start) return;
+    changes[start]++;
+    changes[end]--;
+  };
+  for (const literal of literals) addRange(literalChanges, literal.from, literal.from + literal.contents.length);
+  for (const interpolation of interpolations) addRange(interpolationChanges, interpolation.start, interpolation.end);
+
+  const masked = code.split("");
+  let literalDepth = 0;
+  let interpolationDepth = 0;
+  for (let i = 0; i < code.length; i++) {
+    literalDepth += literalChanges[i];
+    interpolationDepth += interpolationChanges[i];
+    if (literalDepth > interpolationDepth && masked[i] !== "\n") masked[i] = " ";
+  }
+  return masked.join("");
+}
+
 function ownerTagName(code, index) {
   const from = Math.max(0, index - 2000);
   return containingTagName(code.slice(from, index + 4000), index - from);
@@ -2421,7 +2450,9 @@ const rules = [
         dart: /\bWillPopScope\s*\(/,
         xml: /android:enableOnBackInvokedCallback="false"/,
       }[stack];
-      return [...matches(re, code)].map((m) => m.index);
+      // Issue #461: inspect interpolation code, but never quoted Swift prose.
+      const searchable = stack === "swift" ? blankSwiftStringsExceptInterpolation(code) : code;
+      return [...matches(re, searchable)].map((m) => m.index);
     },
   },
   {
