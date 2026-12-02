@@ -4857,12 +4857,16 @@ test("focus-removed judges a CSS outline: none by its own rule, not the whole fi
   // A shadow or border in a rule for the resting state is the element's look, not a focus ring.
   assert.deepStrictEqual(lines(".input { outline: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }\n"), [1]);
   assert.deepStrictEqual(lines(".a { outline: none; outline: 2px solid transparent; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; box-shadow: 0 0 0 3px transparent; }\n"), [1]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; outline: 2px; }\n"), [1]);
   // Selectors match by the element they style.
   assert.deepStrictEqual(lines(":is(.a, .b):focus { outline: none; }\n:is(.a, .b):focus-visible { outline: 2px solid; }\n"), []);
   assert.deepStrictEqual(lines(".nav > a:focus { outline: none; }\n.nav>a:focus-visible { outline: 2px solid; }\n"), []);
   assert.deepStrictEqual(lines(".a:focus { outline: none; }\n.a:focus-visible::after { outline: 2px solid; }\n"), []);
   assert.deepStrictEqual(lines(":where(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), []);
   assert.deepStrictEqual(lines(".form:has(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".nav :focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n.btn:hover:focus-visible { outline: 2px solid; }\n"), [1]);
   // A ring from a mixin cannot be read, so it counts as the replacement in a focus rule.
   assert.deepStrictEqual(lines(".x:focus-visible { outline: 2px solid; }\n.btn:focus { outline: none; @apply ring-2 ring-blue-500; }\n"), []);
   // A <style> block in a web file is read the same way.
