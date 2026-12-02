@@ -2686,7 +2686,7 @@ const rules = [
         const arbitrary = /(?<![\w-])blur-\[(\d+)px\](?![\w-])/.exec(c);
         const largeBlur = /(?<![\w-])blur-(?:2xl|3xl)(?![\w-])/.test(c) || (arbitrary && +arbitrary[1] >= 40);
         if (!largeBlur) continue;
-        if (!/(?<![\w-])bg-(?!(?:gray|slate|zinc|neutral|stone)-)[a-z]+-\d{2,3}(?:\/\d+)?(?![\w-])/.test(c)) continue;
+        if (!/(?<![\w-])bg-(?!(?:gray|slate|zinc|neutral|stone|opacity)-)[a-z]+-\d{2,3}(?:\/\d+)?(?![\w-])/.test(c)) continue;
         hits.push(m.index);
       }
       return hits;
