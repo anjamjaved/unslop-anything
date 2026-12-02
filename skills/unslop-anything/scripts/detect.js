@@ -1044,8 +1044,8 @@ function styleRules(css) {
       if (rule && rule.leaf) {
         const conditions = open
           .map((block) => block.prelude.replace(/\s+/g, " "))
-          // A container name is case-sensitive, the rest is not.
-          .map((prelude) => (/^@container\b/i.test(prelude) ? prelude.replace(/^@container/i, "@container") : prelude.toLowerCase()))
+          // A container name and the text of a style query are case-sensitive.
+          .map((prelude) => prelude.replace(/((?<=^@container )(?!not )[\w-]+(?= |$)|(?<=\bstyle)\([^()]*\))|[A-Z]+/gi, (text, keep) => keep || text.toLowerCase()))
           .filter((prelude) => /^@(?:media|container)\b/.test(prelude) && !/^@media (?:only )?(?:screen|all)$/.test(prelude));
         rules.push({ prelude: rule.prelude, start: rule.start, end: m.index, conditions });
       }
