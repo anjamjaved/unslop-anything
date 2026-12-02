@@ -1613,6 +1613,36 @@ test("clean web fixtures produce no findings", () => {
   assert.deepStrictEqual(findings, []);
 });
 
+test("hover-only detects Tailwind hover reveals on mobile", () => {
+  const samples = [
+    '<span className="opacity-0 group-hover:opacity-100">Delete</span>',
+    '<span className="hidden group-hover:block">Edit</span>',
+    '<span className="invisible peer-hover:visible">More actions</span>',
+  ];
+
+  for (const src of samples) {
+    assert.ok(
+      scanSource(src, "a.tsx", { kind: "mobile" }).some((f) => f.rule === "hover-only"),
+      `expected hover-only for: ${src}`,
+    );
+  }
+});
+
+test("hover-only reports a Tailwind hover reveal on the line of its class attribute", () => {
+  const src = '<div>\n  <span\n    className="opacity-0 group-hover:opacity-100">Delete</span>\n</div>\n';
+  assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "mobile" }).filter((f) => f.rule === "hover-only").map((f) => f.line), [3]);
+});
+
+test("hover-only ignores ordinary Tailwind hover styles", () => {
+  const src = '<span className="bg-blue-500 hover:bg-blue-600">Edit</span>';
+  assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "mobile" }).map((f) => f.rule), []);
+});
+
+test("Tailwind hover reveals stay quiet on web projects", () => {
+  const src = '<span className="opacity-0 group-hover:opacity-100">Delete</span>';
+  assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "web" }).map((f) => f.rule), []);
+});
+
 test("mobile-only rules stay quiet on web projects", () => {
   const found = new Set(scan([path.join(fixtures, "slop", "web")]).findings.map((f) => f.rule));
   assert.ok(!found.has("hover-only"));
@@ -1620,6 +1650,14 @@ test("mobile-only rules stay quiet on web projects", () => {
   assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "web" }).map((f) => f.rule), []);
   assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "mobile" }).map((f) => f.rule).sort(), ["drawer-nav", "hover-only"]);
   assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "universal" }).map((f) => f.rule), ["drawer-nav"]);
+});
+
+test("hover-only does not combine classes from separate elements", () => {
+  const src = `
+    <span className="opacity-0">Delete</span>
+    <span className="group-hover:opacity-100">Actions</span>
+  `;
+  assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "mobile" }).map((f) => f.rule), []);
 });
 
 test("--platform overrides the detected project kind", () => {

@@ -2492,7 +2492,14 @@ const rules = [
     find({ code }) {
       if (/hover:\s*hover/.test(code)) return [];
       // Issue #515: also Vue @mouseenter, Svelte on:mouseenter / onmouseenter, Angular (mouseenter).
-      return [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
+      const found = [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
+      const hidden = /(?:^|\s)(?:opacity-0|hidden|invisible)(?=\s|$)/;
+      const revealed = /(?:^|\s)(?:(?:group|peer)-)?hover(?:\/[\w-]+)?:(?:opacity-100|block|flex|visible)(?=\s|$)/;
+      for (const m of matches(/\b(?:className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/, code)) {
+        const classes = m[1] ?? m[2];
+        if (hidden.test(classes) && revealed.test(classes)) found.push(m.index);
+      }
+      return found;
     },
   },
   {
