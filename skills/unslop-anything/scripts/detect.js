@@ -1087,10 +1087,19 @@ function isSkeletonPulse(code, m, file) {
   const owner = ownerTag(code, m.index);
   if (owner === null) return false;
   if (/^<[\w.:-]*skeleton/i.test(owner)) return true;
-  // In a {...} value only its string literals are class names; n < skeletonCount ? ... is a condition.
+  // In a {...} value only its string literals are values: n < skeletonCount ? ... is a condition,
+  // and so is a literal compared with ===, !==, == or != (page === "skeleton" ? ...).
   for (const a of matches(/(?:^|\s)(?:data-slot|className|class)\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i, owner)) {
-    const values = a[1][0] === "{" ? a[1].match(/"[^"]*"|'[^']*'|`[^`]*`/g) || [] : [a[1]];
-    if (values.some((v) => /skeleton/i.test(v))) return true;
+    if (a[1][0] !== "{") {
+      if (/skeleton/i.test(a[1])) return true;
+      continue;
+    }
+    for (const v of matches(/"[^"]*"|'[^']*'|`[^`]*`/, a[1])) {
+      const before = a[1].slice(0, v.index);
+      const after = a[1].slice(v.index + v[0].length);
+      if (/[=!]==?\s*$/.test(before) || /^\s*[=!]==?/.test(after)) continue;
+      if (/skeleton/i.test(v[0])) return true;
+    }
   }
   return false;
 }
@@ -1111,11 +1120,12 @@ function ownerTag(code, index) {
     const expressions = [];
     const end = walkTag(win, open + 1, undefined, (s, e) => expressions.push([s, e]));
     if (end !== -1 && end > at) {
-      // The tag's own attributes only: every {...} expression except a class or className value
-      // is blanked, so a nested icon={<Icon data-slot="skeleton" />} says nothing about this tag.
+      // The tag's own attributes only: every {...} expression except a data-slot, class or
+      // className value is blanked, so a nested icon={<Icon data-slot="skeleton" />} says nothing
+      // about this tag.
       let own = win.slice(open, end + 1);
       for (const [s, e] of expressions) {
-        if (/\b(?:className|class)\s*=\s*\{$/.test(win.slice(Math.max(open, s - 40), s))) continue;
+        if (/(?:^|\s)(?:data-slot|className|class)\s*=\s*\{$/.test(win.slice(Math.max(open, s - 40), s))) continue;
         own = own.slice(0, s - open) + " ".repeat(e - s) + own.slice(e - open);
       }
       return own;
