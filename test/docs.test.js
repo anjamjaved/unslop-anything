@@ -164,7 +164,7 @@ test("the skipped folders named in the docs are skipped by the detector", () => 
     const dot = 'export const A = () => <span className="w-2 h-2 rounded-full bg-green-500" />;\n';
     fs.writeFileSync(path.join(dir, "package.json"), '{"dependencies":{"react-dom":"1"}}');
     fs.writeFileSync(path.join(dir, "real.jsx"), dot);
-    for (const name of ["node_modules", "Pods", "vendor", "build", "dist", "generated", "www", ".hidden"]) {
+    for (const name of ["node_modules", "Pods", "vendor", "build", "dist", "generated", "__generated__", "coverage", "DerivedData", "Carthage", "www", ".hidden"]) {
       fs.mkdirSync(path.join(dir, name));
       fs.writeFileSync(path.join(dir, name, "a.jsx"), dot);
     }
@@ -173,7 +173,7 @@ test("the skipped folders named in the docs are skipped by the detector", () => 
     const result = scan([dir]);
     assert.deepStrictEqual([...new Set(result.findings.map((f) => path.basename(f.file)))], ["real.jsx"]);
     const docs = readme + read(path.join(reference, "tells.md"));
-    for (const name of ["node_modules", "Pods", "vendor", "build", "dist", "generated", "www"]) {
+    for (const name of ["node_modules", "Pods", "vendor", "build", "dist", "generated", "__generated__", "coverage", "DerivedData", "Carthage", "www"]) {
       assert.ok(docs.includes(`\`${name}\``), `${name} is not documented`);
     }
     assert.ok(docs.includes("1,000,000 characters"));
