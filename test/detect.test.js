@@ -3838,6 +3838,46 @@ Widget quiet2() => Text('FAQ');`,
   );
 });
 
+test("tracked-caps-label leaves table header cells alone (issue #500)", () => {
+  assert.deepStrictEqual(
+    scanSource(
+      '<thead><tr><th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Name</th></tr></thead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      '<TableHead className="uppercase tracking-wider">Name</TableHead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      "th { text-transform: uppercase; letter-spacing: 0.05em; font-size: 12px; }",
+      "table.css",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      "thead th { text-transform: uppercase; letter-spacing: 0.05em; }",
+      "table.css",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+
+  assert.deepStrictEqual(
+    scanSource('<p className="text-xs uppercase tracking-wider">Features</p>', "Eyebrow.tsx").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource(".eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+});
+
 test("drawer-nav catches both line.3.horizontal and older line.horizontal.3 SF Symbols", () => {
   assert.deepStrictEqual(
     scanSource('Image(systemName: "line.3.horizontal")', "Menu.swift").map((f) => f.rule),
