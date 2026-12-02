@@ -1076,16 +1076,21 @@ function isSkeletonPulse(code, m, file) {
   if (!/\banimate-pulse\b/.test(m[0])) return false;
   if (/\bbg-(?:gray|slate|zinc|neutral|stone|muted|accent)\b|\bbg-primary\/\d+|skeleton/i.test(m[0])) return true;
   if (/(?:^|[\\/])skeleton\.[\w.]+$/i.test(file || "")) return true;
-  // The tag the class string sits in, read within a bounded window so a file full of
-  // animate-pulse strings stays linear. An arrow (=>) inside an attribute does not close it.
-  const before = code.slice(Math.max(0, m.index - 1000), m.index);
-  const open = before.lastIndexOf("<");
-  if (open === -1 || !/^<[A-Za-z]/.test(before.slice(open, open + 2))) return false;
-  const head = before.slice(open);
-  if (/(?:^|[^=])>/.test(head)) return false;
-  const after = code.slice(m.index + m[0].length, m.index + m[0].length + 1000);
-  const close = after.search(/(?:^|[^=])>/);
-  return /skeleton/i.test(head + (close === -1 ? after : after.slice(0, close + 1)));
+  // The tag the class string sits in: the nearest "<" that opens one, not a comparison such as
+  // n<skeletonCount. walkTag reads it, so a ">" in a quoted value or a {...} expression
+  // (count > 0, () => x) does not end it. Everything is read inside a window, so a file full of
+  // animate-pulse strings stays linear.
+  const start = Math.max(0, m.index - 1000);
+  const win = code.slice(start, m.index + m[0].length + 1000);
+  const at = m.index - start;
+  let open = win.lastIndexOf("<", at);
+  while (open !== -1 && !(/[A-Za-z]/.test(win[open + 1] || "") && !/[\w$)\]]/.test(win[open - 1] || ""))) {
+    open = open > 0 ? win.lastIndexOf("<", open - 1) : -1;
+  }
+  if (open === -1) return false;
+  const end = walkTag(win, open + 1);
+  if (end !== -1 && end < at) return false;
+  return /skeleton/i.test(win.slice(open, end === -1 ? at + m[0].length : end));
 }
 
 function decorativeAnimationName(value) {

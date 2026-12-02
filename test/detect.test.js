@@ -5575,6 +5575,13 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   assert.deepStrictEqual(rules('<div className="animate-pulse bg-white/10" />\n', "src/Skeleton.tsx"), []);
   // An arrow inside an attribute does not end the tag early.
   assert.deepStrictEqual(rules('<div ref={(el) => track(el)} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // Nor does a comparison in an expression, a ">" in a quoted value, or a "<" comparison inside the tag.
+  assert.deepStrictEqual(rules('<Skeleton hidden={count > 0} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton title="a > b" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton hidden={a<b} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // A comparison is not a tag: n<skeletonCount does not make the pulse a skeleton.
+  assert.deepStrictEqual(rules('const classes = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<Skeleton />\nconst c = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // A pulsing badge is still decoration, and still has no reduced-motion fallback.
   assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500 rounded-full" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // "skeleton" in another tag, or in a file name that only contains it, does not count.
