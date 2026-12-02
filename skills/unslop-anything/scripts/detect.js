@@ -1411,14 +1411,16 @@ function gradientScope(text, start, name) {
   const apply = /^\s*\.apply\s*\{/.exec(text.slice(end));
   if (apply) scope += text.slice(end, closeOf(text, end + apply[0].length - 1));
   // The assignment may sit on the line above: "const g =\n  ctx.create...".
-  const assigned = /([A-Za-z_$][\w$]*)\s*=\s*(?:new\s+)?[\w$.]*$/.exec(text.slice(Math.max(0, start - 200), start));
+  const assigned = /([A-Za-z_$][\w$]*)\s*(?::\s*[\w$.]+[?!]?\s*)?=\s*(?:new\s+)?[\w$.]*$/.exec(text.slice(Math.max(0, start - 200), start));
   if (assigned) {
     // Identifier characters only, so "$" is the one character to escape. The
     // lookbehind is the identifier boundary: \b fails before "$g", and a
     // preceding "." would make it another object's member (other.g).
     const variable = assigned[1].replace(/\$/g, "\\$");
     const region = bindingRegion(text.slice(end), variable);
-    for (const call of matches(new RegExp(`(?<![\\w$.])${variable}\\.(?:addColorStop|setColors)\\s*\\(|(?<![\\w$.])${variable}\\.colors\\s*=(?!=)`), region)) {
+    // A self./this. receiver is the same variable (a Swift or JS property).
+    const recv = "(?<![\\w$.])(?:(?:self|this)\\.)?";
+    for (const call of matches(new RegExp(`${recv}${variable}\\.(?:addColorStop|setColors)\\s*\\(|${recv}${variable}\\.colors\\s*=(?!=)`), region)) {
       const after = call.index + call[0].length;
       let tail;
       if (call[0].endsWith("(")) {
@@ -1776,7 +1778,8 @@ const rules = [
       if (/^(?:icons?|logos?|brands?)$/i.test(lastWord || "")) return [];
       const hits = [];
       let spent = 0;
-      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|ConicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|<gradient\b)/, code)) {
+      // CAGradientLayer is UIKit's gradient; its colors come from layer.colors (issue #468).
+      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|ConicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|CAGradientLayer|<gradient\b)/, code)) {
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/^\s*(?:import|export\s+\{|from)\b/.test(code.slice(lineStart, m.index))) continue;
         // Only the gradient's own stops count, not whatever follows it.
@@ -2387,10 +2390,18 @@ const rules = [
       }
       const re = {
         js: /allowFontScaling\s*[=:]\s*\{?\s*false|maxFontSizeMultiplier\s*[=:]\s*\{?\s*1(?:\.0+)?(?![\d.])/,
-        dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
+        dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|MediaQuery\.withNoTextScaling\s*\(|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
         xml: /android:textSize="\d+(?:\.\d+)?(?:dp|px|dip)"/,
       }[stack];
-      return [...matches(re, code)].map((m) => m.index);
+      const hits = [...matches(re, code)].map((m) => m.index);
+      if (stack === "dart") {
+        // Issue #516: withClampedTextScaling only turns scaling off when maxScaleFactor is 1.
+        for (const m of matches(/MediaQuery\.withClampedTextScaling\s*\(/, code)) {
+          const args = code.slice(m.index + m[0].length, closeOf(code, m.index + m[0].length - 1));
+          if (/\bmaxScaleFactor:\s*1(?:\.0+)?(?![\d.])/.test(args)) hits.push(m.index);
+        }
+      }
+      return hits;
     },
   },
   {
@@ -2402,7 +2413,8 @@ const rules = [
     fix: "Keep edge-swipe back on iOS and predictive back on Android. Guard only real data loss (PopScope, OnBackPressedCallback, usePreventRemove) and say why.",
     find({ code, stack }) {
       const re = {
-        swift: /interactivePopGestureRecognizer\??\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)/,
+        // Issue #517: UIKit also hides the Back button through navigationItem.
+        swift: /interactivePopGestureRecognizer\??\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
         js: /gestureEnabled\s*[:=]\s*\{?\s*false|fullScreenGestureEnabled\s*[:=]\s*\{?\s*false/,
         kotlin: /override\s+fun\s+onBackPressed\s*\(/,
         dart: /\bWillPopScope\s*\(/,
@@ -2453,7 +2465,8 @@ const rules = [
     fix: "Make the information or control visible without hover, or guard it with @media (hover: hover) for pointer devices only.",
     find({ code }) {
       if (/hover:\s*hover/.test(code)) return [];
-      return [...matches(/\bonHoverIn\b|\bonMouseEnter\b|\bonMouseOver\b|:hover\b/, code)].map((m) => m.index);
+      // Issue #515: also Vue @mouseenter, Svelte on:mouseenter / onmouseenter, Angular (mouseenter).
+      return [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
     },
   },
   {
@@ -3117,7 +3130,10 @@ const rules = [
     message: "Pinch zoom disabled in the viewport settings.",
     fix: "Remove maximum-scale and user-scalable from the viewport. If inputs zoom on focus in iOS, give them a 16px font size instead.",
     find({ code }) {
-      return [...matches(/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.])|userScalable:\s*false|maximumScale:\s*1(?:\.0+)?(?![\d.])/, code)].map((m) => m.index);
+      // Viewport keys and values ignore case, and browsers read user-scalable=false as no (issue #514).
+      const viewport = matches(/(?<![\w-])(?:user-scalable\s*=\s*(?:no|false|0(?!\d))|maximum-scale\s*=\s*1(?:\.0+)?(?![\d.e]))/i, code);
+      const props = matches(/userScalable:\s*false|maximumScale:\s*1(?:\.0+)?(?![\d.])/, code);
+      return [...viewport, ...props].map((m) => m.index).sort((a, b) => a - b);
     },
   },
   {

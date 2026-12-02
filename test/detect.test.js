@@ -1134,6 +1134,9 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ["val bg = Brush.verticalGradient(listOf(Color.White, Color.LightGray))\nval accent = Color(0xFF7C3AED)\n", "a.kt"],
     ['const g = ctx.createLinearGradient(0, 0, 200, 0);\ng.addColorStop(0, "#ffffff");\ng.addColorStop(1, "#f4f4f5");\nctx.strokeStyle = "#7c3aed";\n', "a.js"],
   ];
+  notStops.push(["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemGray.cgColor, UIColor.white.cgColor] }\n", "Layer.swift"]); // issue #468
+  notStops.push(["import UIKit\nlet gradient: CAGradientLayer = CAGradientLayer()\nfunc setup() { gradient.colors = [UIColor.systemGray.cgColor, UIColor.white.cgColor] }\n", "TypedQuiet.swift"]);
+  notStops.push(["import UIKit\nfinal class V { let gradient = CAGradientLayer()\n  func setup() { other.gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] } }\n", "OtherRecv.swift"]);
   for (const [src, file] of notStops) assert.deepStrictEqual(gradientLines(src, file), [], src);
   // Purple stops wherever a gradient keeps them stay flagged: in the call, the
   // element's props, SVG <stop> children, or the canvas and Android calls that
@@ -1156,6 +1159,11 @@ test("slop-gradient reads only the gradient's own colors (issue #67)", () => {
     ['const g =\n  ctx.createLinearGradient(0, 0, 1, 0);\ng.addColorStop(0, "#7c3aed");\n', "a.js", [2]],
     // Another gradient built before this one's stops are added.
     ['const a = ctx.createLinearGradient(0, 0, 1, 0);\nconst b = ctx.createLinearGradient(0, 0, 1, 0);\na.addColorStop(0, "#7c3aed");\nb.addColorStop(0, "#ffffff");\n', "a.js", [1]],
+    // UIKit CAGradientLayer keeps its colors on the variable (issue #468).
+    ["import UIKit\nlet layer = CAGradientLayer()\nfunc setup() { layer.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] }\n", "Layer.swift", [2]],
+    // A typed declaration and a self. receiver (review of #522).
+    ["import UIKit\nlet gradient: CAGradientLayer = CAGradientLayer()\nfunc setup() { gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] }\n", "Typed.swift", [2]],
+    ["import UIKit\nfinal class V { let gradient = CAGradientLayer()\n  func setup() { self.gradient.colors = [UIColor.systemPurple.cgColor, UIColor.systemPink.cgColor] } }\n", "SelfRecv.swift", [2]],
     // A colors assignment that spans lines.
     ["val d = GradientDrawable()\nd.colors = intArrayOf(\n  0xFF7C3AED.toInt()\n)\n", "a.kt", [1]],
     // A reassigned variable: each gradient keeps only its own stops.
@@ -5734,4 +5742,75 @@ test("drawer-nav flags Lucide's Menu only when it is imported from Lucide (issue
   assert.deepStrictEqual(lines("const menu = items;\n<Menu />\n"), []);
   // The rule is mobile and universal only.
   assert.deepStrictEqual(lines('import { Menu } from "lucide-react";\n<Menu />\n', "web"), []);
+});
+
+test("fixed-text-size catches Flutter MediaQuery.withNoTextScaling and withClampedTextScaling at 1.0 (issue #516)", () => {
+  const lines = (src) => scanSource(src, "app.dart", { kind: "mobile" }).filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
+  for (const src of [
+    "MediaQuery.withNoTextScaling(child: child);\n",
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.0, child: child);\n",
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1, child: child);\n",
+    "MediaQuery.withClampedTextScaling(minScaleFactor: 0.8, child: Text('x'), maxScaleFactor: 1.0);\n",
+  ]) assert.deepStrictEqual(lines(src), [1], src);
+  for (const src of [
+    "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: child);\n",
+    "MediaQuery.withClampedTextScaling(minScaleFactor: 1.0, child: child);\n",
+    "// MediaQuery.withNoTextScaling(child: child);\n",
+  ]) assert.deepStrictEqual(lines(src), [], src);
+});
+
+test("hover-only catches Vue, Svelte and Angular mouseenter handlers (issue #515)", () => {
+  const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
+  for (const [src, file] of [
+    ['<div @mouseenter="show = true">?</div>\n', "Tip.vue"],
+    ['<div @mouseover="show = true">?</div>\n', "Tip.vue"],
+    ['<div v-on:mouseenter="show = true">?</div>\n', "Tip.vue"],
+    ["<div on:mouseenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onmouseenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onmouseover={open}>?</div>\n", "Tip.svelte"],
+    ['<div (mouseenter)="show = true">?</div>\n', "tip.component.html"],
+    ['<div (mouseover)="show = true">?</div>\n', "tip.component.html"],
+  ]) assert.deepStrictEqual(lines(src, file), [1], src);
+  for (const [src, file] of [
+    ['<div @click="show = true">?</div>\n', "Tip.vue"],
+    ['<div @mouseleave="show = false">?</div>\n', "Tip.vue"],
+    ["<div on:click={open}>?</div>\n", "Tip.svelte"],
+    ['<div (click)="show = true">?</div>\n', "tip.component.html"],
+    ['<style>@media (hover: hover) { a:hover { color: red } }</style><div @mouseenter="x">?</div>\n', "Tip.vue"],
+  ]) assert.deepStrictEqual(lines(src, file), [], src);
+  assert.deepStrictEqual(lines('<div @mouseenter="show = true">?</div>\n', "Tip.vue", "web"), []);
+});
+
+test("zoom-disabled reads user-scalable=false and any letter case (issue #514)", () => {
+  // Issue #514: browsers read any user-scalable keyword but yes as no, and viewport keys and values ignore case.
+  const lines = (content) =>
+    scanSource(`<meta name="viewport" content="width=device-width, ${content}">\n`, "index.html", { kind: "web" })
+      .filter((f) => f.rule === "zoom-disabled")
+      .map((f) => f.line);
+  for (const content of ["user-scalable=false", "user-scalable=NO", "USER-SCALABLE=no", "User-Scalable = False"]) {
+    assert.deepStrictEqual(lines(content), [1], content);
+  }
+  for (const content of ["user-scalable=yes", "user-scalable=1", "user-scalable=device-width", "USER-SCALABLE=YES", "USER-SCALABLE=01", "MAXIMUM-SCALE=1e1"]) {
+    assert.deepStrictEqual(lines(content), [], content);
+  }
+  // An attribute that only ends in the key is not a viewport setting.
+  const tag = (attr) => scanSource(`<div ${attr}></div>\n`, "index.html", { kind: "web" }).filter((f) => f.rule === "zoom-disabled");
+  assert.deepStrictEqual(tag("data-user-scalable=no"), []);
+  assert.deepStrictEqual(tag("DATA-MAXIMUM-SCALE=1"), []);
+});
+
+test("back-gesture catches UIKit navigation item back-button hiding (issue #517)", () => {
+  const hits = (source) => scanSource(source, "DetailViewController.swift", { kind: "mobile" })
+    .filter((finding) => finding.rule === "back-gesture")
+    .map((finding) => finding.line);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("hidesBackButton = true\n"), [1]);
+  assert.deepStrictEqual(hits("setHidesBackButton(true, animated: true)\n"), [1]);
+  assert.deepStrictEqual(hits("self.navigationItem.setHidesBackButton(true, animated: false)\n"), [1]);
+  assert.deepStrictEqual(hits(".navigationBarBackButtonHidden(true)\n"), [1]);
+  assert.deepStrictEqual(hits("navigationItem.hidesBackButton = false\n"), []);
+  assert.deepStrictEqual(hits("navigationItem.setHidesBackButton(false, animated: true)\n"), []);
+  assert.deepStrictEqual(hits("// navigationItem.hidesBackButton = true\n"), []);
+  assert.deepStrictEqual(hits("otherNavigationItem.hidesBackButton = true\n"), []);
 });
