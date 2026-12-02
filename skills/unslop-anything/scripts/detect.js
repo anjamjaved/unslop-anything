@@ -1087,7 +1087,12 @@ function isSkeletonPulse(code, m, file) {
   const owner = ownerTag(code, m.index);
   if (owner === null) return false;
   if (/^<[\w.:-]*skeleton/i.test(owner)) return true;
-  return /(?:^|\s)(?:data-slot|className|class)\s*=\s*(?:"[^"]*skeleton|'[^']*skeleton|\{[^}]*skeleton)/i.test(owner);
+  // In a {...} value only its string literals are class names; n < skeletonCount ? ... is a condition.
+  for (const a of matches(/(?:^|\s)(?:data-slot|className|class)\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i, owner)) {
+    const values = a[1][0] === "{" ? a[1].match(/"[^"]*"|'[^']*'|`[^`]*`/g) || [] : [a[1]];
+    if (values.some((v) => /skeleton/i.test(v))) return true;
+  }
+  return false;
 }
 
 // The text of the opening tag that holds the string at `index`, or null. A candidate must look

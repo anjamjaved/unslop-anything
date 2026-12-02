@@ -5603,6 +5603,10 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   // Only the tag name, data-slot and class or className are evidence; a title is not.
   assert.deepStrictEqual(rules('<div title="skeleton" className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('<div className={cn("skeleton", "animate-pulse bg-white/10")} />\n', "a.tsx"), []);
+  // In a className expression, only its strings are class names, not the condition around them.
+  assert.deepStrictEqual(rules('<div className={n < skeletonCount / 2 ? "animate-pulse bg-green-500" : ""} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={cn("a", isSkeleton && "b", "animate-pulse bg-green-500")} />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('<div className={loading ? "skeleton animate-pulse bg-white/10" : ""} />\n', "a.tsx"), []);
   // A nested tag's attributes are not the outer tag's.
   assert.deepStrictEqual(rules('<div icon={<Icon data-slot="skeleton" />} className="animate-pulse bg-green-500" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('<div icon={<Icon />} data-slot="skeleton" className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
