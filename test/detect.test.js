@@ -1768,6 +1768,12 @@ test("img-no-alt ignores role=presentation and role=none", () => {
   assert.deepStrictEqual(rulesFor('<img src="d.png" role={"presentation"} />\n'), []);
   assert.deepStrictEqual(rulesFor("<img src=\"e.png\" role={'none'} />\n"), []);
   assert.deepStrictEqual(rulesFor('<img src="f.png" role="PRESENTATION" />\n'), []);
+  // Unquoted HTML and JSX template-literal roles are decorative too (#399).
+  assert.deepStrictEqual(rulesFor('<img src="b.png" role=presentation />\n'), []);
+  assert.deepStrictEqual(rulesFor("<img src=c.png role=none>\n"), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"d.png\" role={`presentation`} />\n"), []);
+  assert.deepStrictEqual(rulesFor("<img src=\"e.png\" role={`none`} />\n"), []);
+  assert.deepStrictEqual(rulesFor('<img src="decor.png" alt="" />\n'), []);
   assert.deepStrictEqual(rulesFor('<img src="g.png" data-role="presentation" />\n'), ["img-no-alt"]);
   assert.deepStrictEqual(rulesFor('<img src="h.png" role="button" />\n'), ["img-no-alt"]);
   assert.deepStrictEqual(rulesFor('<img src="i.png" />\n'), ["img-no-alt"]);
