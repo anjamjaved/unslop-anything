@@ -5582,6 +5582,13 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   // A comparison is not a tag: n<skeletonCount does not make the pulse a skeleton.
   assert.deepStrictEqual(rules('const classes = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   assert.deepStrictEqual(rules('<Skeleton />\nconst c = n<skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const classes = n <skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  assert.deepStrictEqual(rules('const classes = n < skeletonCount ? "animate-pulse bg-green-500" : "";\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
+  // A skeleton right after JSX text, or after a nested tag in one of its attributes, is still found.
+  assert.deepStrictEqual(rules('<div>Loading<Skeleton className="animate-pulse bg-white/10" /></div>\n', "a.tsx"), []);
+  assert.deepStrictEqual(rules('<Skeleton icon={<Icon />} className="animate-pulse bg-white/10" />\n', "a.tsx"), []);
+  // A pulse inside a skeleton's children, not its tag, is judged on its own.
+  assert.deepStrictEqual(rules('<Skeleton>\n  <span className="animate-pulse bg-green-500" />\n</Skeleton>\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // A pulsing badge is still decoration, and still has no reduced-motion fallback.
   assert.deepStrictEqual(rules('<span className="animate-pulse bg-green-500 rounded-full" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
   // "skeleton" in another tag, or in a file name that only contains it, does not count.

@@ -1076,21 +1076,31 @@ function isSkeletonPulse(code, m, file) {
   if (!/\banimate-pulse\b/.test(m[0])) return false;
   if (/\bbg-(?:gray|slate|zinc|neutral|stone|muted|accent)\b|\bbg-primary\/\d+|skeleton/i.test(m[0])) return true;
   if (/(?:^|[\\/])skeleton\.[\w.]+$/i.test(file || "")) return true;
-  // The tag the class string sits in: the nearest "<" that opens one, not a comparison such as
-  // n<skeletonCount. walkTag reads it, so a ">" in a quoted value or a {...} expression
-  // (count > 0, () => x) does not end it. Everything is read inside a window, so a file full of
-  // animate-pulse strings stays linear.
-  const start = Math.max(0, m.index - 1000);
-  const win = code.slice(start, m.index + m[0].length + 1000);
-  const at = m.index - start;
+  // Otherwise, the opening tag that owns the class string: the nearest "<Name" before it whose
+  // tag, read by walkTag, is still open at the string. walkTag skips quoted values and {...}
+  // expressions, so count > 0, () => x and a nested icon={<Icon />} do not end the tag early,
+  // and a tag that closed before the string (an unrelated <Skeleton />) is passed over.
+  const owner = ownerTag(code, m.index);
+  return owner !== null && /skeleton/i.test(owner);
+}
+
+// The text of the opening tag that holds the string at `index`, or null. A candidate must look
+// like a tag: "<", a name, then an attribute, "{", "/" or ">", so a comparison such as
+// n <skeletonCount ? ... is not one. Reads stay inside a window and look at a few candidates,
+// so a file full of class strings stays linear.
+function ownerTag(code, index) {
+  const start = Math.max(0, index - 1000);
+  const win = code.slice(start, index + 1000);
+  const at = index - start;
   let open = win.lastIndexOf("<", at);
-  while (open !== -1 && !(/[A-Za-z]/.test(win[open + 1] || "") && !/[\w$)\]]/.test(win[open - 1] || ""))) {
-    open = open > 0 ? win.lastIndexOf("<", open - 1) : -1;
+  for (let tries = 0; open !== -1 && tries < 8; open = open > 0 ? win.lastIndexOf("<", open - 1) : -1) {
+    if (!/^<[A-Za-z][\w.:-]*(?![\w.:-])\s*(?:[A-Za-z_:@{/>]|$)/.test(win.slice(open, open + 80))) continue;
+    tries++;
+    const end = walkTag(win, open + 1);
+    if (end === -1) continue;
+    if (end > at) return win.slice(open, end + 1);
   }
-  if (open === -1) return false;
-  const end = walkTag(win, open + 1);
-  if (end !== -1 && end < at) return false;
-  return /skeleton/i.test(win.slice(open, end === -1 ? at + m[0].length : end));
+  return null;
 }
 
 function decorativeAnimationName(value) {
