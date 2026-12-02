@@ -252,6 +252,17 @@ test("real test and preview files are still skipped", () => {
   });
 });
 
+test("bare Story, Preview and Mock files are scanned, dotted test files still skipped (issue #453)", () => {
+  const scanned = ["Story.tsx", "Preview.tsx", "Mock.ts", "Spec.tsx"];
+  const skipped = ["a.stories.tsx", "a.test.tsx", "home_test.dart", "Tests.swift"];
+  const files = Object.fromEntries([...scanned, ...skipped].map((n) => [n, DIV + "\n"]));
+  withTree(files, (root) => {
+    const result = scannedNames(root);
+    assert.strictEqual(result.count, scanned.length);
+    assert.deepStrictEqual(result.files, scanned.slice().sort());
+  });
+});
+
 const BIG = DIV + "\n" + "<p>a</p>\n".repeat(120000);
 
 test("a file over the size limit is listed in the result and the text output", () => {
