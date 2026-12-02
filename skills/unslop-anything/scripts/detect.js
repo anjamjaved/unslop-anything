@@ -2415,13 +2415,38 @@ const rules = [
       const re = {
         // Issue #461: the receiver can be force-unwrapped (!.) as well as optional-chained (?.).
         // Issue #517: UIKit also hides the Back button through navigationItem.
-        swift: /interactivePopGestureRecognizer[?!]?\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
+        swift: /interactivePopGestureRecognizer[?!]?\.isEnabled\s*=\s*false\b(?![\w])|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
         js: /gestureEnabled\s*[:=]\s*\{?\s*false|fullScreenGestureEnabled\s*[:=]\s*\{?\s*false/,
         kotlin: /override\s+fun\s+onBackPressed\s*\(/,
         dart: /\bWillPopScope\s*\(/,
         xml: /android:enableOnBackInvokedCallback="false"/,
       }[stack];
-      return [...matches(re, code)].map((m) => m.index);
+      const searchable = stack === "swift" ? blankLiterals(code, stack) : code;
+      const hits = [...matches(re, searchable)].map((m) => m.index);
+      if (stack === "swift") {
+        // Swift interpolation is executable code. Re-scan only the interpolation
+        // expressions, preserving source offsets, while leaving literal text masked.
+        for (const literal of stringLiterals(code, stack)) {
+          const contents = code.slice(literal.from, literal.from + literal.contents.length);
+          let hashes = 0;
+          while (code[literal.start - hashes - 1] === "#") hashes++;
+          const interpolation = hashes
+            ? new RegExp(`\\\\#{${hashes}}\\(`, "g")
+            : /\\\(/g;
+          for (const match of matches(interpolation, contents)) {
+            let precedingSlashes = 0;
+            for (let i = match.index - 1; contents[i] === "\\"; i--) precedingSlashes++;
+            if (precedingSlashes % 2) continue;
+            let open = literal.from + match.index + 1;
+            if (hashes) open += hashes;
+            const end = closeOf(code, open);
+            if (end <= open) continue;
+            const expression = code.slice(open + 1, end);
+            for (const finding of matches(re, expression)) hits.push(open + 1 + finding.index);
+          }
+        }
+      }
+      return [...new Set(hits)].sort((a, b) => a - b);
     },
   },
   {

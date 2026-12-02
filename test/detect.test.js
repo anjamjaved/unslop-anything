@@ -52,6 +52,19 @@ test("back-gesture flags a force-unwrapped interactivePopGestureRecognizer (issu
   assert.deepStrictEqual(lines(src), [2, 3]);
 });
 
+test("back-gesture ignores Swift literal text and false-prefixed identifiers", () => {
+  const lines = (src) => scanSource(src, "Back.swift", { kind: "mobile" }).filter((f) => f.rule === "back-gesture").map((f) => f.line);
+  const src = [
+    "navigationController!.interactivePopGestureRecognizer!.isEnabled = falseAlarm",
+    'let plain = "interactivePopGestureRecognizer!.isEnabled = false"',
+    'let raw = #"interactivePopGestureRecognizer!.isEnabled = false"#',
+    'let interpolated = "gesture: \\(navigationController!.interactivePopGestureRecognizer!.isEnabled = false)"',
+    'let rawInterpolated = #"gesture: \\#(navigationController!.interactivePopGestureRecognizer!.isEnabled = false)"#',
+    "navigationController!.interactivePopGestureRecognizer!.isEnabled = false",
+  ].join("\n");
+  assert.deepStrictEqual(lines(src), [4, 5, 6]);
+});
+
 test("Compose slop is caught", () => {
   const found = rulesIn("MainScreen.kt");
   for (const id of ["template-theme", "unvirtualized-list", "nested-cards", "status-dot", "drawer-nav", "back-gesture", "vague-button", "gradient-text", "glow-shadow"]) {
