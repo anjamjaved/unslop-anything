@@ -994,6 +994,34 @@ function stylesheets(code, stack) {
   }));
 }
 
+// The element a focus selector styles: `.btn:focus`, `.btn:hover:focus` and
+// `.btn:focus-visible::after` all style `.btn`. Spacing around combinators
+// does not count.
+function focusTarget(selector) {
+  return selector
+    .replace(/:not\([^()]*\)|::?[\w-]+(?![\w(-])/g, "")
+    .replace(/\s*([>+~])\s*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Whether a stylesheet nests style rules (SCSS, Less, CSS nesting). Rules
+// inside @media, @supports and other at-rules do not count.
+function nestsRules(css) {
+  const open = [];
+  let from = 0;
+  for (const m of matches(/[{};]/, css)) {
+    if (m[0] === "{") {
+      if (open.some((prelude) => !prelude.startsWith("@"))) return true;
+      open.push(css.slice(from, m.index).trim());
+    } else if (m[0] === "}") {
+      open.pop();
+    }
+    from = m.index + 1;
+  }
+  return false;
+}
+
 function splitCssValue(value, separator) {
   const parts = [];
   let start = 0;
@@ -3051,17 +3079,57 @@ const rules = [
         if (/\b(?:focus|focus-visible|focus-within|group-focus-visible|peer-focus-visible):|data-\[(?:highlighted|selected|focus|focused)|aria-selected:|data-\[state=/.test(withoutRemovals)) continue;
         hits.push(m.index);
       }
-      if (!/focus-visible/.test(code)) {
-        // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
-        // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
-        // in any unit, with no dot, digit or letter after it (#359).
-        for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) hits.push(m.index);
-        // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
-        // in a JS style object (#250) remove the focus outline just the same.
-        for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) hits.push(m.index);
-        // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
-        // in a JS style object, #263) hides the focus ring just the same.
-        for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) hits.push(m.index);
+      const removals = [];
+      // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
+      // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
+      // in any unit, with no dot, digit or letter after it (#359).
+      for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) removals.push(m.index);
+      // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
+      // in a JS style object (#250) remove the focus outline just the same.
+      for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) removals.push(m.index);
+      // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
+      // in a JS style object, #263) hides the focus ring just the same.
+      for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) removals.push(m.index);
+      // A removal in a stylesheet rule is judged by that rule, not by the
+      // file (#496): a focus rule may draw its own ring, and a :focus-visible
+      // rule only covers the element it styles. A removal anywhere else
+      // (a JS style object, a styled template) keeps the file-wide check.
+      // So does a file that nests rules (SCSS, Less, CSS nesting), where a
+      // rule's own selector does not say which element it styles.
+      const sheets = stylesheets(code, stack);
+      const cssRules = [];
+      if (!sheets.some((sheet) => nestsRules(sheet.text))) {
+        for (const sheet of sheets) {
+          for (const m of matches(/[^{};]*\{([^{}]*)\}/, sheet.text)) {
+            const start = sheet.offset + m.index + m[0].indexOf("{") + 1;
+            cssRules.push({ parts: splitCssValue(m[0].slice(0, m[0].indexOf("{")), ","), start, end: start + m[1].length });
+          }
+        }
+      }
+      const visibleFor = new Set();
+      for (const s of cssRules.flatMap((r) => r.parts)) {
+        if (!/(?<!:not\():focus-visible/.test(s)) continue;
+        // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
+        // `:where(:focus-visible)` style every element.
+        visibleFor.add(/(?:^|[\s>+~*])(?::(?:is|where)\()?:focus-visible(?![\w-])/.test(s) ? "*" : focusTarget(s));
+      }
+      for (const at of removals) {
+        const rule = cssRules.find((r) => at >= r.start && at < r.end);
+        if (!rule) {
+          if (!/focus-visible/.test(code)) hits.push(at);
+          continue;
+        }
+        if (rule.parts.some((s) => s.includes(":focus-visible"))) continue;
+        const body = code.slice(rule.start, rule.end);
+        // A ring or border drawn by a focus rule replaces the outline, and so
+        // may a mixin it applies (`@include`, `@apply`, a Less `.ring()`). In a
+        // rule for the resting state they are only the element's look.
+        if (rule.parts.every((s) => s.includes(":focus")) && /\bbox-shadow\s*:\s*(?!none\b)[^;\s]|\bborder-color\s*:\s*(?!transparent\b)[^;\s]|@(?:include|apply|extend)\b|(?:^|;)\s*[.#][\w-]+\s*\(/i.test(body)) continue;
+        // An outline set again after the removal wins in every state.
+        const later = /\boutline\s*:\s*([^;]*)/i.exec(code.slice(at + 1, rule.end));
+        if (later && !/^["']?none\b|^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) continue;
+        if (visibleFor.has("*") || rule.parts.every((s) => visibleFor.has(focusTarget(s)))) continue;
+        hits.push(at);
       }
       return hits;
     },
