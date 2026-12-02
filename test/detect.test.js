@@ -5909,6 +5909,19 @@ test("fixed-text-size catches Flutter MediaQuery.withNoTextScaling and withClamp
   ]) assert.deepStrictEqual(lines(src), [], src);
 });
 
+test("fixed-text-size catches Flutter textScaleFactor and TextScaler.linear at 1.0 (issue #456)", () => {
+  const lines = (src) => scanSource(src, "scale.dart", { kind: "mobile" }).filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
+  for (const src of [
+    "final a = Text('Hi', textScaleFactor: 1.0);\n",
+    "final b = Text('Hi', textScaleFactor: 1);\n",
+    "final c = MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0));\n",
+  ]) assert.deepStrictEqual(lines(src), [1], src);
+  for (const src of [
+    "final d = Text('Hi', textScaleFactor: 1.5);\n",
+    "final e = MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5));\n",
+  ]) assert.deepStrictEqual(lines(src), [], src);
+});
+
 test("fixed-text-size catches SwiftUI .custom(_:fixedSize:) (issue #458)", () => {
   const lines = (src) => scanSource(src, "Fixed.swift", { kind: "mobile" }).filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
   assert.deepStrictEqual(lines('import SwiftUI\nlet a = Text("Hi").font(.custom("Inter", fixedSize: 17))\n'), [2]);
