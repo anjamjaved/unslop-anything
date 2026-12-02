@@ -770,6 +770,16 @@ test("vague-button catches Swift, Compose and Flutter buttons", () => {
   assert.deepStrictEqual(scanSource('Text("Save address")', "a.kt"), []);
 });
 
+test("vague-button catches CupertinoButton, FilledTonalButton and ElevatedButton.icon (issue #471)", () => {
+  const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
+  assert.deepStrictEqual(lines("Widget a() => CupertinoButton(onPressed: save, child: Text('Submit'));\n", "a.dart"), [1]);
+  assert.deepStrictEqual(lines("Widget b() => ElevatedButton.icon(onPressed: save, icon: Icon(Icons.send), label: Text('Submit'));\n", "a.dart"), [1]);
+  assert.deepStrictEqual(lines('@Composable\nfun Form() {\n  FilledTonalButton(onClick = { save() }) { Text("Submit") }\n}\n', "a.kt"), [3]);
+  // Specific labels and a bare Text("Submit") stay quiet.
+  assert.deepStrictEqual(lines("Widget c() => CupertinoButton(child: Text('Save address'));\n", "a.dart"), []);
+  assert.deepStrictEqual(lines('Text("Submit")\n', "a.kt"), []);
+});
+
 test("vague-button catches SwiftUI trailing-closure Button { ... } label: { ... }", () => {
   const lines = (src) => scanSource(src, "a.swift").filter((f) => f.rule === "vague-button").map((f) => f.line);
   assert.deepStrictEqual(lines('Button {\n  save()\n} label: {\n  Text("Submit")\n}\n'), [1]);

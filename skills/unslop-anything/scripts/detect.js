@@ -3177,7 +3177,9 @@ const rules = [
         }
         return false;
       };
-      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledButton|Button)\s*\(/, code)) {
+      // CupertinoButton, FilledTonalButton and named constructors such as
+      // ElevatedButton.icon are buttons too (#471).
+      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?\s*\(/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
         let end = closeOf(code, open);
