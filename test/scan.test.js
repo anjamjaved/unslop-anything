@@ -130,6 +130,15 @@ test("ignorePaths gives the same result from any directory below the config", ()
   });
 });
 
+test("a target reached through a symlink keeps its own path and ignorePaths (issue #452)", () => {
+  // Issue #452: paths are also compared resolved, but a symlinked target is
+  // still shown and matched by the path it was given.
+  withTree({ "proj/.unslop-anything/config.json": JSON.stringify({ ignorePaths: ["linked/legacy"] }), "elsewhere/b.html": DIV + "\n", "elsewhere/legacy/a.html": DIV + "\n" }, (root) => {
+    fs.symlinkSync(path.join(root, "elsewhere"), path.join(root, "proj", "linked"));
+    assert.deepStrictEqual(filesOf(detect(["linked", "--json"], path.join(root, "proj"))), ["linked/b.html"]);
+  });
+});
+
 test("ignorePaths matches whole path segments only", () => {
   withTree(ignoreConfig(["src/"]), (root) => {
     assert.deepStrictEqual(filesOf(detect([".", "--json"], root)), ["mysrc/c.html"]);

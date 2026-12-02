@@ -3347,6 +3347,18 @@ const MAX_FILE_CHARS = 1_000_000;
 const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+// A path with its symlinks resolved, or the path as given when it does not
+// exist. On macOS the temp folder is under /var, a symlink to /private/var, and
+// process.cwd() gives the /private form, so paths are also compared resolved
+// (issue #452).
+function realPath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
 function relativeWithin(dir, file) {
   const rel = path.relative(dir, file);
   return rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ? null : rel;
@@ -3354,7 +3366,10 @@ function relativeWithin(dir, file) {
 
 function compileIgnorePath(entry, base) {
   const segments = entry.replace(/\\/g, "/").split("/").filter((s) => s && s !== ".");
-  if (path.isAbsolute(entry) || segments.includes("..")) return { anchor: path.resolve(base, entry) };
+  if (path.isAbsolute(entry) || segments.includes("..")) {
+    const anchor = path.resolve(base, entry);
+    return { anchor, realAnchor: realPath(anchor) };
+  }
   if (!segments.length) return null;
   return { segments: segments.map((s) => (s === "**" ? s : /[*?]/.test(s) ? new RegExp(`^${s.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")}$`) : s)) };
 }
@@ -3371,11 +3386,11 @@ function segmentsMatch(pattern, segments, p, s) {
   return ok && segmentsMatch(pattern, segments, p + 1, s + 1);
 }
 
-function ignoredPath(file, config) {
+function ignoredPath(file, config, real = file) {
   const rel = relativeWithin(config.dir, file);
   const segments = (rel === null ? file : rel).split(/[\\/]/).filter(Boolean);
   return config.ignorePaths.some((p) => {
-    if (p.anchor) return relativeWithin(p.anchor, file) !== null;
+    if (p.anchor) return relativeWithin(p.anchor, file) !== null || relativeWithin(p.realAnchor, real) !== null;
     for (let i = 0; i < segments.length; i++) {
       if (segmentsMatch(p.segments, segments, 0, i)) return true;
     }
@@ -3630,10 +3645,16 @@ function scan(targets, opts = {}) {
   const kindCache = new Map();
   const counted = new Set();
   const reported = new Set();
-  const display = (file) => path.relative(process.cwd(), file) || file;
+  const cwd = process.cwd();
+  const realCwd = realPath(cwd);
+  // The path as given, unless it leaves the current folder only because one
+  // side went through a symlink (issue #452).
+  const display = (file, real) => (relativeWithin(cwd, file) ?? relativeWithin(realCwd, real) ?? path.relative(cwd, file)) || file;
   let filesScanned = 0;
   for (const target of targets) {
     const root = path.resolve(target);
+    const realRoot = realPath(root);
+    const resolved = (file) => realRoot + file.slice(root.length);
     let isDirectory;
     try {
       isDirectory = fs.statSync(root).isDirectory();
@@ -3644,8 +3665,9 @@ function scan(targets, opts = {}) {
     const ignoreRules = [...config.ignoreRules, ...(opts.ignoreRules || [])];
     const unreadableDirs = [];
     for (const file of walk(root, opts, [], unreadableDirs)) {
-      if (ignoredPath(file, config)) continue;
-      const rel = display(file);
+      const real = resolved(file);
+      if (ignoredPath(file, config, real)) continue;
+      const rel = display(file, real);
       let text;
       try {
         text = fs.readFileSync(file, "utf8");
@@ -3657,8 +3679,8 @@ function scan(targets, opts = {}) {
         if (!skipped.includes(rel)) skipped.push(rel);
         continue;
       }
-      if (!counted.has(file)) {
-        counted.add(file);
+      if (!counted.has(rel)) {
+        counted.add(rel);
         filesScanned++;
       }
       const kind = opts.platform || projectKind(path.dirname(file), kindCache);
@@ -3670,7 +3692,8 @@ function scan(targets, opts = {}) {
       }
     }
     for (const dir of unreadableDirs) {
-      if (!unreadable.includes(display(dir))) unreadable.push(display(dir));
+      const rel = display(dir, resolved(dir));
+      if (!unreadable.includes(rel)) unreadable.push(rel);
     }
   }
   findings.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || byCode(a.file, b.file) || a.line - b.line);
