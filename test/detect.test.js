@@ -5675,3 +5675,31 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   // animate-ping on a skeleton is not a loading pulse.
   assert.deepStrictEqual(rules('<Skeleton className="animate-ping" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
 });
+
+test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient (issue #467)", () => {
+  const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  assert.deepStrictEqual(
+    lines("final a = BoxDecoration(gradient: SweepGradient(colors: [Colors.purple, Colors.pink]));\n", "sweep.dart"),
+    [1],
+  );
+  assert.deepStrictEqual(
+    lines("final a = BoxDecoration(gradient: SweepGradient(colors: [Colors.grey, Colors.black]));\n", "sweep.dart"),
+    [],
+  );
+  assert.deepStrictEqual(
+    lines("import SwiftUI\nlet a = EllipticalGradient(colors: [.purple, .pink])\n", "Ell.swift"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    lines("import SwiftUI\nlet a = Rectangle().fill(.ellipticalGradient(colors: [.purple, .pink]))\n", "Ell.swift"),
+    [2],
+  );
+  assert.deepStrictEqual(
+    lines("import SwiftUI\nlet a = EllipticalGradient(colors: [.gray, .black])\nlet b = Rectangle().fill(.ellipticalGradient(colors: [.gray, .white]))\n", "Ell.swift"),
+    [],
+  );
+  assert.deepStrictEqual(
+    lines("// final a = BoxDecoration(gradient: SweepGradient(colors: [Colors.purple, Colors.pink]));\n", "sweep.dart"),
+    [],
+  );
+});
