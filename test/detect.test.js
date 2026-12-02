@@ -4866,6 +4866,10 @@ test("focus-removed judges a CSS outline: none by its own rule, not the whole fi
   assert.deepStrictEqual(lines(":where(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), []);
   assert.deepStrictEqual(lines(".form:has(:focus-visible) { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
   assert.deepStrictEqual(lines(".nav :focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".nav :focus { outline: none; }\n.nav :focus-visible { outline: 2px solid; }\n"), []);
+  assert.deepStrictEqual(lines("body:focus-visible { outline: 2px solid; }\n.card:focus { outline: none; }\n"), [2]);
+  assert.deepStrictEqual(lines(".a:focus-visible, .card:focus { outline: none; }\n"), [1]);
+  assert.deepStrictEqual(lines(".a:focus:not(:focus-visible), .b:focus:not(:focus-visible) { outline: none; }\n"), []);
   assert.deepStrictEqual(lines(".btn:focus { outline: none; }\n.btn:hover:focus-visible { outline: 2px solid; }\n"), [1]);
   // A ring from a mixin cannot be read, so it counts as the replacement in a focus rule.
   assert.deepStrictEqual(lines(".x:focus-visible { outline: 2px solid; }\n.btn:focus { outline: none; @apply ring-2 ring-blue-500; }\n"), []);

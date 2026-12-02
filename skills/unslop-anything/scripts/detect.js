@@ -997,13 +997,16 @@ function stylesheets(code, stack) {
 // The element a focus selector styles: `.btn:focus`, `.btn:hover:focus` and
 // `.btn:focus-visible::after` all style `.btn`. With `keepStates` the other
 // states stay, since `.btn:hover:focus-visible` only styles a hovered `.btn`.
-// Spacing around combinators does not count.
+// Spacing around combinators does not count, and a compound that starts with
+// a pseudo-class gets its implied `*`: `.nav :focus` styles `.nav *`.
 function focusTarget(selector, keepStates = false) {
   return selector
-    .replace(keepStates ? /:not\([^()]*\)|::[\w-]+|:focus-visible(?![\w-])/g : /:not\([^()]*\)|::?[\w-]+(?![\w(-])/g, "")
+    .trim()
     .replace(/\s*([>+~])\s*/g, "$1")
     .replace(/\s+/g, " ")
-    .trim();
+    .replace(/(^|[ >+~])(?=:)/g, "$1*")
+    .replace(keepStates ? /:not\([^()]*\)|::[\w-]+|:focus-visible(?![\w-])/g : /:not\([^()]*\)|::?[\w-]+(?![\w(-])/g, "")
+    .replace(/:(?:is|where)\(\s*\)/g, "");
 }
 
 // Whether a stylesheet nests style rules (SCSS, Less, CSS nesting). Rules
@@ -3112,10 +3115,9 @@ const rules = [
         if (!/(?<!:not\():focus-visible/.test(s)) continue;
         // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
         // `:where(:focus-visible)` style every element, `.nav :focus-visible`
-        // only the elements inside `.nav`.
+        // only the elements inside `.nav`, `body:focus-visible` only the body.
         const target = focusTarget(s, true);
-        if (/^(?:html|body|:root)?\s*(?:\*|:(?:is|where)\(\))?$/.test(target)) visibleFor.add("*");
-        else visibleFor.add(/(?:^|[\s>+~])(?::(?:is|where)\()?:focus-visible/.test(s) ? `${target} *` : target);
+        visibleFor.add(/^(?:(?:html|body|\*:root) )?\*$/.test(target) ? "*" : target);
       }
       for (const at of removals) {
         const rule = cssRules.find((r) => at >= r.start && at < r.end);
@@ -3123,7 +3125,6 @@ const rules = [
           if (!/focus-visible/.test(code)) hits.push(at);
           continue;
         }
-        if (rule.parts.some((s) => s.includes(":focus-visible"))) continue;
         const body = code.slice(rule.start, rule.end);
         // A ring or border drawn by a focus rule replaces the outline, and so
         // may a mixin it applies (`@include`, `@apply`, a Less `.ring()`). In a
@@ -3133,7 +3134,8 @@ const rules = [
         // names a style: `outline: 2px` alone resets the style to none.
         const later = /\boutline\s*:\s*([^;]*)/i.exec(code.slice(at + 1, rule.end));
         if (later && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(later[1]) && !/^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) continue;
-        if (visibleFor.has("*") || rule.parts.every((s) => visibleFor.has(focusTarget(s)))) continue;
+        // Each selector of a list needs its own replacement.
+        if (visibleFor.has("*") || rule.parts.every((s) => s.includes(":focus-visible") || visibleFor.has(focusTarget(s)))) continue;
         hits.push(at);
       }
       return hits;
