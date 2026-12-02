@@ -2340,7 +2340,8 @@ const rules = [
           if (bodyOpen === -1 || bodyOpen - (m.index + head.length) > 5) continue;
           const bodyEnd = closeOf(code, bodyOpen);
           spent += bodyEnd - bodyOpen;
-          if (/\.forEach\b|\bfor\s*\(/.test(code.slice(bodyOpen, bodyEnd))) hits.push(m.index);
+          // forEachIndexed is the same loop with an index (issue #469).
+          if (/\.forEach(?:Indexed)?\b|\bfor\s*\(/.test(code.slice(bodyOpen, bodyEnd))) hits.push(m.index);
         }
       }
       if (stack === "dart") {
