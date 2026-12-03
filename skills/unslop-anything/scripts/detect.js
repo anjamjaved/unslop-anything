@@ -2945,7 +2945,23 @@ const rules = [
       // A star may carry an emoji variation selector (U+FE0F), so a run of
       // five "⭐️" counts as five stars. The numeric forms take an integer
       // numerator and any number of decimal digits.
-      const re = /\b(?:trusted|loved|used) by (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s*(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses)|\bjoin (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s+(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|others|creators)|\b\d+x (?:faster|better|more productive|cheaper)\b|\brated\s+\d+(?:\.\d+)?\s*\/\s*5\b|\b\d\.\d+\s+out of 5\b|\b[1-5]\s+out of 5 stars\b|(?<![★⭐]\uFE0F?)(?:[★⭐]\uFE0F?){4,5}(?![★⭐])/i;
+      // Social proof without a number is just as unverifiable (#402): "Trusted
+      // by the world's best teams", "Join thousands of happy customers", "Used
+      // by teams at Google, Meta and Stripe", "Loved by developers everywhere".
+      // A bare audience word after trusted/loved/used by is enough on its own,
+      // so "Trusted by developers" and "Used by teams to configure X" flag too.
+      // "teams at" is the exception: it only counts when an organization
+      // name follows, so "Used by teams at the start of each sprint" and
+      // "Used by teams at the same time" stay quiet (checked after the
+      // match, since the pattern is case-insensitive). A lowercase name
+      // still counts ("at npm"), and the name may wrap onto the next line
+      // ("teams\nat Google"). A phrase with no audience word after it, like "Used
+      // by the build step" or "Trusted by default", still stays quiet, and the
+      // join branch needs thousands, millions or hundreds, so "Join the
+      // waitlist" and "Join our Discord" stay quiet. "world's" accepts a plain,
+      // curly or backslash-escaped apostrophe, and every audience word needs a
+      // word boundary after it, so "userspace" stays quiet.
+      const re = /\b(?:trusted|loved|used) by (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s*(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses)\b|\bjoin (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s+(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|others|creators)\b|\b(?:trusted|loved|used) by (?:the world(?:\\?['\u2019])s (?:best|leading|top)\s+(?:teams|companies|developers|users|customers|people|businesses|creators)\b|(?:thousands|millions) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|teams\s+at\b|developers everywhere\b|(?:teams(?!\s+at\b)|companies|developers|users|customers|people|businesses|creators)\b)|\bjoin (?:thousands|millions|hundreds) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|\b\d+x (?:faster|better|more productive|cheaper)\b|\brated\s+\d+(?:\.\d+)?\s*\/\s*5\b|\b\d\.\d+\s+out of 5\b|\b[1-5]\s+out of 5 stars\b|(?<![★⭐]\uFE0F?)(?:[★⭐]\uFE0F?){4,5}(?![★⭐])/i;
       const hits = [];
       for (const m of matches(re, code)) {
         // Only the star branch has carve-outs; the numeric claims always count.
@@ -2957,6 +2973,20 @@ const rules = [
           // A star string sliced or indexed by the rating renders a
           // data-driven rating; it is not itself a claim.
           if (isStarTemplate(code, m)) continue;
+        }
+        // "Used by teams at ..." only counts with an organization name after
+        // it; "at the start of each sprint" and "at the same time" are
+        // ordinary usage, not a claim. The pattern is case-insensitive, so
+        // this check runs on the source. A lowercase name still counts
+        // ("at npm"), so the check is a stopword list, not a capital
+        // letter: only words that can never be an organization name are
+        // out. The name may wrap onto the next line ("teams\nat Google").
+        if (/teams\s+at$/i.test(m[0])) {
+          const after = code.slice(m.index + m[0].length);
+          const next = /^\s*([A-Za-z][\w-]*(?:\.[\w-]+)*)/.exec(after);
+          const stopwords =
+            /^(?:the|a|an|each|every|all|any|some|no|this|that|these|those|same|such|other|another|its|it|our|their|his|her|my|your|one|first|last|next|new|own|more|most|less|least|few|many|much|several|both|either|neither|what|which|who|whom|whose|when|where|why|how|and|or|but|if|then|than|so|as|at|by|for|from|in|into|of|on|to|with|without)$/i;
+          if (!next || stopwords.test(next[1])) continue;
         }
         hits.push(m.index);
       }

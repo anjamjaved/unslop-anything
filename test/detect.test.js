@@ -2595,6 +2595,38 @@ test("unverified-claim allows one adjective between the number and the noun", ()
   assert.deepStrictEqual(rulesFor("<p>Join 10 minutes early</p>\n"), []);
 });
 
+test("unverified-claim flags social proof without a number (issue #402)", () => {
+  const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
+  // The issue's repro: all four lines are social proof with no number to check.
+  assert.deepStrictEqual(rulesFor("<p>Trusted by the world's best teams</p>\n"), ["unverified-claim"]);
+  // The curly apostrophe form flags too.
+  assert.deepStrictEqual(rulesFor("<p>Trusted by the world’s best teams</p>\n"), ["unverified-claim"]);
+  // The backslash-escaped apostrophe form (single-quoted JS string) flags too.
+  assert.deepStrictEqual(rulesFor("<p>Trusted by the world\\'s best teams</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Join thousands of happy customers</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Used by teams at Google, Meta and Stripe</p>\n"), ["unverified-claim"]);
+  // A lowercase organization name counts too ("at npm").
+  assert.deepStrictEqual(rulesFor("<p>Used by teams at npm</p>\n"), ["unverified-claim"]);
+  // So does the name wrapping onto the next line.
+  assert.deepStrictEqual(rulesFor("<p>Used by teams\nat Google</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Loved by developers everywhere</p>\n"), ["unverified-claim"]);
+  // But "teams at" followed by ordinary usage, not an organization, stays quiet.
+  assert.deepStrictEqual(rulesFor("<p>Used by teams at the start of each sprint</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Used by teams at the same time</p>\n"), []);
+  // A bare audience word after trusted/loved/used by flags too, no qualifier needed.
+  assert.deepStrictEqual(rulesFor("<p>Used by teams to configure X</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Trusted by developers</p>\n"), ["unverified-claim"]);
+  // But a phrase with no audience word after it, or a different "join", stays quiet.
+  assert.deepStrictEqual(rulesFor("<p>Used by the build step</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Trusted by default</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Join the waitlist</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Join our Discord</p>\n"), []);
+  // An audience word that is only the prefix of a longer word stays quiet.
+  assert.deepStrictEqual(rulesFor("<p>Trusted by the world's best userspace</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Trusted by 10,000 userspace</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Join thousands of userspace</p>\n"), []);
+});
+
 test("unverified-claim flags invented star ratings, not ratings built from data", () => {
   const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
   // The issue's repro (#403): all three lines are hard-coded ratings.

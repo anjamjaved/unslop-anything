@@ -433,12 +433,15 @@ test("unverified-claim reads each social proof and speed claim form", () => {
   for (const amount of ["over 10", "more than 10", "10k", "10K", "10M", "10k+", "10+", "1,200", "2.5k"]) yes.push(`<p>Loved by ${amount} users</p>`, `<p>Join ${amount} developers</p>`);
   yes.push("<p>Trusted by 500 engineering teams</p>", "<p>Join 500 happy people</p>");
   for (const word of ["faster", "better", "more productive", "cheaper"]) yes.push(`<p>10x ${word}</p>`, `<p>3x ${word} than before</p>`);
+  // A bare audience word after trusted/loved/used by flags too (#402 follow-up):
+  // no number or qualifier is needed, so "Trusted by teams" now counts.
+  yes.push("<p>Trusted by teams</p>");
   const no = [
-    "<p>Trusted by teams</p>", "<p>Loved by our users</p>", "<p>Join the community</p>", "<p>Join us today</p>",
+    "<p>Loved by our users</p>", "<p>Join the community</p>", "<p>Join us today</p>",
     "<p>Used by 500 lions</p>", "<p>Trusted by 500</p>", "<p>10x slower</p>", "<p>10 faster</p>", "<p>x faster</p>", "<p>Join 500 sheep</p>",
   ];
   expectRule("unverified-claim", "a.tsx", yes, no);
-  expectRule("unverified-claim", "a.swift", ['Text("Trusted by 10,000 teams")'], ['Text("Trusted by teams")']);
+  expectRule("unverified-claim", "a.swift", ['Text("Trusted by 10,000 teams")', 'Text("Trusted by teams")'], []);
   expectRule("unverified-claim", "a.html", ["<p>10x faster</p>"], []);
 });
 
