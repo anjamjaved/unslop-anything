@@ -1137,6 +1137,18 @@ function ownerTag(code, index) {
   return null;
 }
 
+// True when `index` sits inside a table header element: the nearest <thead>
+// or <TableHeader> opening tag before it has not been closed before it. A
+// generic cell component (TableCell) is a column header only in this context
+// (#500).
+function insideTableHeader(code, index) {
+  const before = code.slice(0, index);
+  const open = Math.max(before.lastIndexOf("<thead"), before.lastIndexOf("<TableHeader"));
+  if (open === -1) return false;
+  const close = Math.max(before.lastIndexOf("</thead>"), before.lastIndexOf("</TableHeader>"));
+  return open > close;
+}
+
 function decorativeAnimationName(value) {
   const name = value.trim().replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, "$1$2");
   return DECORATIVE_ANIMATION_NAME.test(name) ? name : null;
@@ -2551,6 +2563,9 @@ const rules = [
           const owner = ownerTag(code, m.index);
           const name = owner ? /^<([A-Za-z][\w:.-]*)/.exec(owner)?.[1] : null;
           if (name && /^(?:th|TableHead)$/.test(name)) continue;
+          // A TableCell is a column header only inside a header context
+          // (<thead> or <TableHeader>); anywhere else it stays reportable.
+          if (name === "TableCell" && insideTableHeader(code, m.index)) continue;
           hits.push(m.index);
         }
       }
@@ -2585,16 +2600,21 @@ const rules = [
           // A negated thead is not a header restriction: :not(thead) matches
           // elements outside a thead, so it must not suppress findings. Only a
           // positive thead restriction (bare thead, thead th, :is(thead)) excludes.
+          // A relational :has(thead) is not a restriction either: it describes
+          // a descendant of the selected element, not the element or an ancestor.
           const stripNotArgs = (s) => {
             let out = "";
             let i = 0;
+            const lower = s.toLowerCase();
             while (i < s.length) {
-              const at = s.toLowerCase().indexOf(":not(", i);
+              const notAt = lower.indexOf(":not(", i);
+              const hasAt = lower.indexOf(":has(", i);
+              const at = notAt === -1 ? hasAt : hasAt === -1 ? notAt : Math.min(notAt, hasAt);
               if (at === -1) {
                 out += s.slice(i);
                 break;
               }
-              out += s.slice(i, at) + ":not()";
+              out += s.slice(i, at) + (lower.startsWith(":not(", at) ? ":not()" : ":has()");
               let depth = 1;
               let quote = "";
               let j = at + 5;

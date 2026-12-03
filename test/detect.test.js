@@ -4003,6 +4003,54 @@ test("tracked-caps-label CodeRabbit follow-ups, round 2 (PR #538)", () => {
   );
 });
 
+test("tracked-caps-label CodeRabbit follow-ups, round 3 (PR #538)", () => {
+  // A TableCell inside a thead is a column header, not an eyebrow.
+  assert.deepStrictEqual(
+    scanSource(
+      '<thead><tr><TableCell className="uppercase tracking-wider">Name</TableCell></tr></thead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A TableCell inside a TableHeader component is a column header too.
+  assert.deepStrictEqual(
+    scanSource(
+      '<TableHeader><TableRow><TableCell className="uppercase tracking-wider">Name</TableCell></TableRow></TableHeader>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A TableCell outside a header context still reports.
+  assert.deepStrictEqual(
+    scanSource(
+      '<tbody><tr><TableCell className="uppercase tracking-wider">Name</TableCell></tr></tbody>',
+      "Table.tsx",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // :has(thead) is a relational argument, not a header restriction.
+  assert.deepStrictEqual(
+    scanSource("section:has(thead) > .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  // Several :not() clauses in one selector are all stripped.
+  assert.deepStrictEqual(
+    scanSource("div:not(.a):not(.b):not(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead:not(.a):not(.b) { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+});
+
 test("drawer-nav catches both line.3.horizontal and older line.horizontal.3 SF Symbols", () => {
   assert.deepStrictEqual(
     scanSource('Image(systemName: "line.3.horizontal")', "Menu.swift").map((f) => f.rule),
