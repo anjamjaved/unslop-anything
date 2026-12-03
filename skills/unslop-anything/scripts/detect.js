@@ -2541,11 +2541,14 @@ const rules = [
       for (const m of matches(/["'`][^"'`\n]*\buppercase\b[^"'`\n]*["'`]/, code)) {
         if (/\btracking-(?:wide|wider|widest|\[(?:\d|\.\d))/.test(m[0])) {
           // Small tracked capitals are the standard style for table column
-          // headers, not a section eyebrow (#500).
-          const lt = code.lastIndexOf("<", m.index);
-          const name = lt === -1 ? null : /^<[A-Za-z][\w:.-]*/.exec(code.slice(lt, lt + 80));
-          const close = name ? tagEnd(code, lt + name[0].length) : -1;
-          if (name && close > m.index && /^(?:th|TableHead)$/.test(name[0].slice(1))) continue;
+          // headers, not a section eyebrow (#500). The opening tag that owns
+          // the class string: ownerTag reads the tag with walkTag, so a
+          // comparison inside a className expression (n < 1 ? ...) is not
+          // mistaken for the tag start, while a paragraph class and a string
+          // after </th> still report.
+          const owner = ownerTag(code, m.index);
+          const name = owner ? /^<([A-Za-z][\w:.-]*)/.exec(owner)?.[1] : null;
+          if (name && /^(?:th|TableHead)$/.test(name)) continue;
           hits.push(m.index);
         }
       }
@@ -2562,10 +2565,29 @@ const rules = [
           const close = code.indexOf("}", m.index);
           const block = code.slice(open, close === -1 ? undefined : close);
           // A rule targeting a table header cell is not a section eyebrow (#500).
-          const selector = code.slice(code.lastIndexOf("}", open - 1) + 1, open);
-          if (/\bthead\b/.test(selector)) continue;
-          const lastSegment = selector.trim().split(/[\s>+~,]/).filter(Boolean).pop() || "";
-          if (/^th\b/.test(lastSegment)) continue;
+          // The selector is only the current rule's prelude: in a web file the
+          // first rule of a <style> block would otherwise inherit the preceding
+          // HTML (a <thead> table above the style block) as its selector.
+          const prevClose = code.lastIndexOf("}", open - 1);
+          let selStart = prevClose + 1;
+          const styleOpens = [...code.slice(0, open).matchAll(/<style\b[^>]*>/gi)];
+          const lastStyle = styleOpens.pop();
+          if (lastStyle && lastStyle.index > prevClose) selStart = lastStyle.index + lastStyle[0].length;
+          const selector = code.slice(selStart, open);
+          // A selector-list member targets a table header only when it has a
+          // th or thead *type* selector: a bare identifier at a compound
+          // selector start, not a fragment of a class (.thead-label), an id
+          // (#thead) or an attribute value. The rule is skipped only when
+          // every member qualifies, so a mixed list such as ".eyebrow, th"
+          // keeps its eyebrow finding whatever the member order.
+          const hasTheadType = (s) => /(?:^|[\s>+~,(])thead(?![\w-])/.test(s);
+          const lastSegmentIsTh = (s) => {
+            const last = s.trim().split(/[\s>+~]/).filter(Boolean).pop() || "";
+            return /^th(?![\w-])/.test(last);
+          };
+          const isHeaderMember = (member) => hasTheadType(member) || lastSegmentIsTh(member);
+          const members = splitCssValue(selector, ",").filter(Boolean);
+          if (members.length > 0 && members.every(isHeaderMember)) continue;
           if (/letter-spacing:\s*(?:(?:0?\.(?:0[5-9]|[1-9])\d*|[1-9][\d.]*)r?em|[1-9][\d.]*px)/.test(block)) hits.push(m.index);
         }
       }

@@ -3878,6 +3878,75 @@ test("tracked-caps-label leaves table header cells alone (issue #500)", () => {
   );
 });
 
+test("tracked-caps-label CodeRabbit follow-ups on the #500 header exclusion (PR #538)", () => {
+  // A comparison inside a th className expression is not the tag start.
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className={n < 1 ? "uppercase tracking-wider" : ""}>Name</th>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className={n<1 ? "uppercase tracking-wider" : ""}>Name</th>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A paragraph class and a string after </th> still report.
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className="uppercase tracking-wider">Name</th>\n<p className="uppercase tracking-wider">Features</p>',
+      "Table.tsx",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // A <thead> table before the <style> block does not suppress the rule.
+  assert.deepStrictEqual(
+    scanSource(
+      "<table><thead><tr><th>Name</th></tr></thead></table>\n<style>.eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }</style>",
+      "page.html",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // .thead-label is a class name, not a header element.
+  assert.deepStrictEqual(
+    scanSource(".thead-label { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+
+  // A mixed selector list keeps its eyebrow finding whatever the member order.
+  assert.deepStrictEqual(
+    scanSource(".eyebrow, th { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("th, .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("th, thead th { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+});
+
 test("drawer-nav catches both line.3.horizontal and older line.horizontal.3 SF Symbols", () => {
   assert.deepStrictEqual(
     scanSource('Image(systemName: "line.3.horizontal")', "Menu.swift").map((f) => f.rule),
