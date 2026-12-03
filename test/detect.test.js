@@ -2644,6 +2644,21 @@ test("unverified-claim skips rating inputs and star templates, flags more rating
   assert.deepStrictEqual(rulesFor("const STARS = \"★★★★★\";\n<p>{STARS.slice(0, 3)}</p>\n"), ["unverified-claim"]);
 });
 
+test("unverified-claim flags more audience nouns and × in speed claims (issue #498)", () => {
+  const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
+  // The issue's repro: the same invented social proof with other nouns.
+  assert.deepStrictEqual(rulesFor("<p>Trusted by 10k+ engineers</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Used by 3,000 startups</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Trusted by 500+ organizations</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Join 2,000+ founders</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>10× faster builds</p>\n"), ["unverified-claim"]);
+  // The nouns on their own, and a bare multiplication, are not claims.
+  assert.deepStrictEqual(rulesFor("<p>Our engineers will reply within a day</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Scale: 2×</p>\n"), []);
+  // A noun that only starts a longer word is not an audience.
+  assert.deepStrictEqual(rulesFor("<p>Join 10 membership workshops</p>\n"), []);
+});
+
 test("the installer --help flag prints usage and installs nothing", () => {
   const fs = require("fs");
   const os = require("os");
