@@ -479,13 +479,19 @@ function skipSwiftRegexLiteral(text, i) {
 // follow an operator or expression-opening token, and selected keywords; a
 // slash after an identifier or closing expression remains division.
 function isSwiftRegexStart(text, i) {
+  if (text[i + 1] === " " || text[i + 1] === "\t") return false;
   let j = i - 1;
   while (j >= 0 && /[ \t]/.test(text[j])) j--;
   if (j < 0 || text[j] === "\n") return text[i + 1] !== ">";
+  if (text[j] === "!") {
+    let beforeBang = j - 1;
+    while (beforeBang >= 0 && /[\w]/.test(text[beforeBang])) beforeBang--;
+    if (beforeBang < j - 1 && text.slice(beforeBang + 1, j) !== "try") return false;
+  }
   if ("([{,=:+-!*%&|^~?;".includes(text[j])) return true;
   let start = j;
   while (start >= 0 && /[\w]/.test(text[start])) start--;
-  return /^(?:return|throw|case|in|where|yield)$/.test(text.slice(start + 1, j + 1));
+  return /^(?:return|throw|case|in|where|yield|try)$/.test(text.slice(start + 1, j + 1));
 }
 
 function skipSwiftComment(text, i) {

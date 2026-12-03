@@ -90,6 +90,9 @@ test("back-gesture masks Swift regex literals and preserves division (issue #461
   assert.deepStrictEqual(findings('let r = #/interactivePopGestureRecognizer!.isEnabled = false/#\n').length, 0);
   assert.deepStrictEqual(findings('let r = #/interactivePopGestureRecognizer!.isEnabled = false/#; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
   assert.deepStrictEqual(findings('let ratio = numerator / denominator; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let a = b! / c; navigationController!.interactivePopGestureRecognizer?.isEnabled = false; let d = e / f\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let m = try /"/.firstMatch(in: text); navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let ratio = / value / divisor; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
   assert.deepStrictEqual(findings('let value = // navigationController!.interactivePopGestureRecognizer!.isEnabled = false\n').length, 0);
 });
 
