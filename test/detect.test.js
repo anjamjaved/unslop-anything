@@ -5927,9 +5927,11 @@ test("fixed-text-size catches Android style items with fixed dp sizes (issue #46
   assert.deepStrictEqual(lines('    <item name="android:textSize"> 12dp </item>'), [3]);
   assert.deepStrictEqual(lines('    <item name="android:textSize" >12dp</item>'), [3]);
   assert.deepStrictEqual(lines("    <item name='android:textSize'>12dp</item>"), [3]);
+  assert.deepStrictEqual(lines('    <item name="android:textSize" tools:ignore="SpUsage">12dp</item>'), [3]);
   // Near miss: sp follows the user's text size setting.
   assert.deepStrictEqual(lines('    <item name="android:textSize">12sp</item>'), []);
   assert.deepStrictEqual(lines('    <item name="android:textSize"> 12sp </item>'), []);
+  assert.deepStrictEqual(lines('    <item name="android:textSize" tools:ignore="SpUsage">12sp</item>'), []);
   assert.deepStrictEqual(lines('    <item name="android:textColor">#333333</item>'), []);
 });
 
