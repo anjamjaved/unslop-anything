@@ -2655,6 +2655,8 @@ test("unverified-claim flags more audience nouns and × in speed claims (issue #
   // The nouns on their own, and a bare multiplication, are not claims.
   assert.deepStrictEqual(rulesFor("<p>Our engineers will reply within a day</p>\n"), []);
   assert.deepStrictEqual(rulesFor("<p>Scale: 2×</p>\n"), []);
+  // A noun that only starts a longer word is not an audience.
+  assert.deepStrictEqual(rulesFor("<p>Join 10 membership workshops</p>\n"), []);
 });
 
 test("the installer --help flag prints usage and installs nothing", () => {
