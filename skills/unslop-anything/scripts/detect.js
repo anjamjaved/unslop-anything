@@ -312,6 +312,13 @@ function blankComments(text, stack) {
       i++;
       continue;
     }
+    if (stack === "swift" && c === "#") {
+      const end = skipSwiftRegexLiteral(text, i);
+      if (end !== -1) {
+        i = end;
+        continue;
+      }
+    }
     if (htmlCommentOpen && c === "<" && text.startsWith("<!--", i)) {
       const close = text.indexOf("-->", i + 4);
       if (close === -1) htmlCommentOpen = false;
@@ -441,6 +448,44 @@ function skipTripleQuoted(text, i, raw) {
   return text.length;
 }
 
+function skipSwiftRegexLiteral(text, i) {
+  if (text[i] !== "#") return -1;
+  let hashes = 0;
+  while (text[i + hashes] === "#") hashes++;
+  if (text[i + hashes] !== "/") return -1;
+
+  const closer = `/${"#".repeat(hashes)}`;
+  for (let k = i + hashes + 1; k < text.length; k++) {
+    if (text[k] === "\\") {
+      k++;
+    } else if (text.startsWith(closer, k)) {
+      return k + closer.length;
+    }
+  }
+  return text.length;
+}
+
+function skipSwiftComment(text, i) {
+  if (text.startsWith("//", i)) {
+    const newline = text.indexOf("\n", i + 2);
+    return newline === -1 ? text.length : newline + 1;
+  }
+  if (!text.startsWith("/*", i)) return i;
+
+  let depth = 1;
+  for (let k = i + 2; k < text.length; k++) {
+    if (text.startsWith("/*", k)) {
+      depth++;
+      k++;
+    } else if (text.startsWith("*/", k)) {
+      depth--;
+      k++;
+      if (depth === 0) return k + 1;
+    }
+  }
+  return text.length;
+}
+
 // Collect string literal contents with their starting offsets. This is used by
 // rules that care about a whole literal rather than text inside it. It keeps
 // JSX prose apostrophes, Swift interpolation and Swift raw strings from being
@@ -481,6 +526,19 @@ function stringLiterals(code, stack, interpolations = []) {
   while (i < code.length) {
     const top = frames[frames.length - 1];
     const c = code[i];
+    if (stack === "swift" && (!top || top.closer === undefined)) {
+      if (c === "/" && (code[i + 1] === "/" || code[i + 1] === "*")) {
+        i = skipSwiftComment(code, i);
+        continue;
+      }
+      if (c === "#") {
+        const end = skipSwiftRegexLiteral(code, i);
+        if (end !== -1) {
+          i = end;
+          continue;
+        }
+      }
+    }
     if (!top) {
       if (quoteStart(i)) {
         frames.push(openLiteral(i));

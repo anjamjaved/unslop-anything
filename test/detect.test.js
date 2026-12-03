@@ -63,6 +63,18 @@ test("back-gesture flags a force-unwrapped interactivePopGestureRecognizer (issu
   assert.deepStrictEqual(lines(rawInterpolation), [1]);
 });
 
+test("back-gesture ignores parentheses in comments inside Swift interpolation (issue #461)", () => {
+  const source = String.raw`let s = "\(withValue({ /* ) */ navigationController!.interactivePopGestureRecognizer?.isEnabled = false }))"`;
+  const findings = scanSource(source, "Back.swift", { kind: "mobile" }).filter((finding) => finding.rule === "back-gesture");
+  assert.deepStrictEqual(findings.map((finding) => finding.line), [1]);
+});
+
+test("back-gesture does not treat quotes inside Swift regex literals as strings (issue #461)", () => {
+  const source = 'let r = #/"/#; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n';
+  const findings = scanSource(source, "Back.swift", { kind: "mobile" }).filter((finding) => finding.rule === "back-gesture");
+  assert.deepStrictEqual(findings.map((finding) => finding.line), [1]);
+});
+
 test("Compose slop is caught", () => {
   const found = rulesIn("MainScreen.kt");
   for (const id of ["template-theme", "unvirtualized-list", "nested-cards", "status-dot", "drawer-nav", "back-gesture", "vague-button", "gradient-text", "glow-shadow"]) {
