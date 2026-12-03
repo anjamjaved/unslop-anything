@@ -3632,9 +3632,12 @@ function lineMatchesIgnoreDirective(lineText, ruleId) {
   if (/^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(rest)) return true;
   // Template closers (--}}, }}, #}, %>) only count when the directive sits
   // inside a matching template comment: a bare {{ }} expression is not a
-  // comment, so its }} must not silence the line (CodeRabbit #537).
+  // comment, so its }} must not silence the line (CodeRabbit #537). The long
+  // Handlebars comment {{!-- ... --}} needs its own check: an interpolation
+  // example such as {{name}} inside it contains }} which would end the
+  // short {{! test early, even though the comment is still open.
   const before = lineText.slice(0, m.index);
-  if (/^\s*(?:--}}|}})/.test(rest) && (insideTemplateComment(before, "{{!", "}}") || insideTemplateComment(before, "{{--", "--}}"))) return true;
+  if (/^\s*(?:--}}|}})/.test(rest) && (insideTemplateComment(before, "{{!", "}}") || insideTemplateComment(before, "{{!--", "--}}") || insideTemplateComment(before, "{{--", "--}}"))) return true;
   if (/^\s*#\}/.test(rest) && insideTemplateComment(before, "{#", "#}")) return true;
   if (/^\s*%>/.test(rest) && insideTemplateComment(before, "<%#", "%>")) return true;
   return false;
