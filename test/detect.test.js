@@ -5916,6 +5916,25 @@ test("fixed-text-size catches SwiftUI .custom(_:fixedSize:) (issue #458)", () =>
   assert.deepStrictEqual(lines('import SwiftUI\nlet b = Text("Hi").font(.custom("Inter", size: 17, relativeTo: .body))\n'), []);
 });
 
+test("fixed-text-size catches Android style items with fixed dp sizes (issue #460)", () => {
+  const lines = (body) => scanSource(`<resources>\n  <style name="Caption">\n${body}\n  </style>\n</resources>\n`, "styles.xml")
+    .filter((f) => f.rule === "fixed-text-size").map((f) => f.line);
+  assert.deepStrictEqual(lines('    <item name="android:textSize">12dp</item>'), [3]);
+  // The same units as the attribute form.
+  assert.deepStrictEqual(lines('    <item name="android:textSize">12dip</item>'), [3]);
+  assert.deepStrictEqual(lines('    <item name="android:textSize">12px</item>'), [3]);
+  // Whitespace around the value, whitespace before ">" and single-quoted names.
+  assert.deepStrictEqual(lines('    <item name="android:textSize"> 12dp </item>'), [3]);
+  assert.deepStrictEqual(lines('    <item name="android:textSize" >12dp</item>'), [3]);
+  assert.deepStrictEqual(lines("    <item name='android:textSize'>12dp</item>"), [3]);
+  assert.deepStrictEqual(lines('    <item name="android:textSize" tools:ignore="SpUsage">12dp</item>'), [3]);
+  // Near miss: sp follows the user's text size setting.
+  assert.deepStrictEqual(lines('    <item name="android:textSize">12sp</item>'), []);
+  assert.deepStrictEqual(lines('    <item name="android:textSize"> 12sp </item>'), []);
+  assert.deepStrictEqual(lines('    <item name="android:textSize" tools:ignore="SpUsage">12sp</item>'), []);
+  assert.deepStrictEqual(lines('    <item name="android:textColor">#333333</item>'), []);
+});
+
 test("hover-only catches Vue, Svelte and Angular mouseenter handlers (issue #515)", () => {
   const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
   for (const [src, file] of [
