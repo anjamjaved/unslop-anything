@@ -3641,14 +3641,42 @@ function walk(target, opts, out = [], unreadableDirs = []) {
 }
 
 const IGNORE_DIRECTIVE_RE = /(?:unslop-anything|unslopovich)-ignore(?:\s+([A-Za-z](?:[\w-]*\w)?(?:(?:\s*,\s*|\s+)[A-Za-z](?:[\w-]*\w)?)*))?/;
-const OWN_COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\{\s*\/\*|\*|<!--|#)/;
+// Template comment openers too (issue #502): {{--, {{!, {#, <%#.
+// A line that is ONLY a comment: the comment must close on the line with
+// only whitespace after it (CodeRabbit #537). Content after the closer
+// (e.g. `{# ... #}<p>x</p>`) means the line is not a standalone comment
+// line and must not silence the next line. `//`, `#` and `*` lines have no
+// closer, so the rest of the line is comment by definition.
+const OWN_COMMENT_ONLY_LINE_RE = /^\s*(?:\/\/.*|\/\*.*\*\/|\{\s*\/\*.*\*\/\s*\}|\{\{--.*--\}\}|\{\{!.*\}\}|\{#.*#\}|<%#.*%>|\*.*|<!--.*-->|#.*)\s*$/;
 const OPENING_TAG_LINE_RE = /^\s*<([A-Za-z][\w:.-]*)(?=[\s/<>]|$)/;
+
+// True when the text before a directive ends inside a template comment
+// opened by `opener` and not yet closed by `closer` (CodeRabbit #537).
+function insideTemplateComment(before, opener, closer) {
+  const openAt = before.lastIndexOf(opener);
+  return openAt !== -1 && !before.slice(openAt + opener.length).includes(closer);
+}
 
 function lineMatchesIgnoreDirective(lineText, ruleId) {
   if (!lineText) return false;
   const m = IGNORE_DIRECTIVE_RE.exec(lineText);
   if (!m) return false;
-  return m[1] ? m[1].split(/\s*,\s*|\s+/).includes(ruleId) : /^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(lineText.slice(m.index + m[0].length));
+  if (m[1]) return m[1].split(/\s*,\s*|\s+/).includes(ruleId);
+  const rest = lineText.slice(m.index + m[0].length);
+  // A bare directive silences the line only when the comment closes right
+  // after it (issue #502): --> and */ join --, : and end-of-line as closers.
+  if (/^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(rest)) return true;
+  // Template closers (--}}, }}, #}, %>) only count when the directive sits
+  // inside a matching template comment: a bare {{ }} expression is not a
+  // comment, so its }} must not silence the line (CodeRabbit #537). The long
+  // Handlebars comment {{!-- ... --}} needs its own check: an interpolation
+  // example such as {{name}} inside it contains }} which would end the
+  // short {{! test early, even though the comment is still open.
+  const before = lineText.slice(0, m.index);
+  if (/^\s*(?:--}}|}})/.test(rest) && (insideTemplateComment(before, "{{!", "}}") || insideTemplateComment(before, "{{!--", "--}}") || insideTemplateComment(before, "{{--", "--}}"))) return true;
+  if (/^\s*#\}/.test(rest) && insideTemplateComment(before, "{#", "#}")) return true;
+  if (/^\s*%>/.test(rest) && insideTemplateComment(before, "<%#", "%>")) return true;
+  return false;
 }
 
 function skipTypeArguments(text, at) {
@@ -3681,7 +3709,7 @@ function collectIgnoredTagRanges(code, lines, starts) {
   const ranges = [];
   for (let i = 1; i < lines.length; i++) {
     const commentLine = lines[i - 1];
-    if (!OWN_COMMENT_LINE_RE.test(commentLine) || !IGNORE_DIRECTIVE_RE.test(commentLine)) continue;
+    if (!OWN_COMMENT_ONLY_LINE_RE.test(commentLine) || !IGNORE_DIRECTIVE_RE.test(commentLine)) continue;
     const codeLine = code.slice(starts[i], starts[i] + lines[i].length);
     const tagMatch = OPENING_TAG_LINE_RE.exec(codeLine);
     if (!tagMatch) continue;
@@ -3705,7 +3733,7 @@ function collectIgnoredTagRanges(code, lines, starts) {
 function ignoredByComment(lines, line, ruleId, index = -1, tagRanges = null) {
   if (lineMatchesIgnoreDirective(lines[line - 1], ruleId)) return true;
   const previous = lines[line - 2];
-  if (OWN_COMMENT_LINE_RE.test(previous || "") && lineMatchesIgnoreDirective(previous, ruleId)) {
+  if (OWN_COMMENT_ONLY_LINE_RE.test(previous || "") && lineMatchesIgnoreDirective(previous, ruleId)) {
     return true;
   }
   if (index >= 0 && tagRanges) {

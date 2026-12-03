@@ -179,6 +179,101 @@ test("a JSX ignore comment on its own line silences the next line", () => {
   assert.deepStrictEqual(scanSource(spaced, "a.tsx"), []);
 });
 
+test("a template ignore comment on its own line silences the next line (issue #502)", () => {
+  const cases = [
+    ["{{-- unslop-anything-ignore oops-error --}}", "page.blade.php"],
+    ["{# unslop-anything-ignore oops-error #}", "page.twig"],
+    ["{# unslop-anything-ignore oops-error #}", "page.njk"],
+    ["{{!-- unslop-anything-ignore oops-error --}}", "page.hbs"],
+    ["{{! unslop-anything-ignore oops-error }}", "page.hbs"],
+    ["<%# unslop-anything-ignore oops-error %>", "page.ejs"],
+    ["<%# unslop-anything-ignore oops-error %>", "page.html.erb"],
+  ];
+  for (const [comment, file] of cases) {
+    assert.deepStrictEqual(scanSource(`${comment}\n<p>Oops</p>\n`, file, { kind: "web" }), []);
+  }
+  // A bare directive silences everything on the next line, in each syntax.
+  const bare = [
+    ["{{-- unslop-anything-ignore --}}", "page.blade.php"],
+    ["{# unslop-anything-ignore #}", "page.twig"],
+    ["{{!-- unslop-anything-ignore --}}", "page.hbs"],
+    ["{{! unslop-anything-ignore }}", "page.hbs"],
+    ["<%# unslop-anything-ignore %>", "page.ejs"],
+  ];
+  for (const [comment, file] of bare) {
+    assert.deepStrictEqual(scanSource(`${comment}\n<p>Oops</p>\n`, file, { kind: "web" }), []);
+  }
+  // Quiet case alongside: a comment naming a different rule silences nothing.
+  assert.deepStrictEqual(
+    scanSource("{# unslop-anything-ignore img-no-alt #}\n<p>Oops</p>\n", "page.twig", { kind: "web" }).map((f) => `${f.rule}:${f.line}`),
+    ["oops-error:2"],
+  );
+});
+
+test("an ignore comment sharing its line with code does not silence the next line (CodeRabbit #537)", () => {
+  // Content after the closing delimiter means the line is not a standalone
+  // comment line, in each template syntax.
+  const cases = [
+    ["{# unslop-anything-ignore oops-error #}<p>safe</p>", "page.twig"],
+    ["{# unslop-anything-ignore #}<p>safe</p>", "page.twig"],
+    ["{{!-- unslop-anything-ignore oops-error --}}<p>safe</p>", "page.hbs"],
+    ["{{! unslop-anything-ignore oops-error }}<p>safe</p>", "page.hbs"],
+    ["<!-- unslop-anything-ignore oops-error --><p>safe</p>", "page.html"],
+    ["{{-- unslop-anything-ignore oops-error --}}<p>safe</p>", "page.blade.php"],
+    ["<%# unslop-anything-ignore oops-error %><p>safe</p>", "page.ejs"],
+  ];
+  for (const [comment, file] of cases) {
+    assert.deepStrictEqual(
+      scanSource(`${comment}\n<p>Oops</p>\n`, file, { kind: "web" }).map((f) => `${f.rule}:${f.line}`),
+      ["oops-error:2"],
+    );
+  }
+  // Trailing whitespace does not break standalone-comment detection.
+  assert.deepStrictEqual(scanSource("{# unslop-anything-ignore oops-error #}  \n<p>Oops</p>\n", "page.twig", { kind: "web" }), []);
+  // Same for the tag-range path: a comment line with trailing code above a
+  // multi-line opening tag silences nothing inside that tag.
+  const tagRangeRepro = [
+    "export const Hero = () => (",
+    "  <section>",
+    "    {/* unslop-anything-ignore slop-gradient */}<p>safe</p>",
+    "    <div",
+    '      className="bg-gradient-to-r from-purple-500 to-pink-500"',
+    "    >",
+    "      Brand hero",
+    "    </div>",
+    "  </section>",
+    ");",
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(tagRangeRepro, "Hero.tsx").filter((f) => f.rule === "slop-gradient").map((f) => f.line),
+    [5],
+  );
+});
+
+test("a bare template expression is not an ignore comment (CodeRabbit #537)", () => {
+  // {{ }} is an expression, not a comment: it must not silence its line.
+  assert.deepStrictEqual(
+    scanSource("<p>Oops</p> {{ unslop-anything-ignore }}\n", "page.hbs", { kind: "web" }).map((f) => `${f.rule}:${f.line}`),
+    ["oops-error:1"],
+  );
+  assert.deepStrictEqual(
+    scanSource("<p>Oops</p> {{ unslop-anything-ignore }}\n", "page.twig", { kind: "web" }).map((f) => `${f.rule}:${f.line}`),
+    ["oops-error:1"],
+  );
+  // A closed comment earlier on the line does not lend it comment context.
+  assert.deepStrictEqual(
+    scanSource("<p>Oops</p> {{! done }} {{ unslop-anything-ignore }}\n", "page.hbs", { kind: "web" }).map((f) => `${f.rule}:${f.line}`),
+    ["oops-error:1"],
+  );
+  // Real Handlebars comments still silence their own line.
+  assert.deepStrictEqual(scanSource("<p>Oops</p> {{! unslop-anything-ignore }}\n", "page.hbs", { kind: "web" }), []);
+  assert.deepStrictEqual(scanSource("<p>Oops</p> {{!-- unslop-anything-ignore --}}\n", "page.hbs", { kind: "web" }), []);
+  // A bare directive after an interpolation example inside a long
+  // Handlebars comment is still inside that comment (CodeRabbit #537).
+  assert.deepStrictEqual(scanSource("<p>Oops</p> {{!-- e.g. {{name}} unslop-anything-ignore --}}\n", "page.hbs", { kind: "web" }), []);
+  assert.deepStrictEqual(scanSource("{{!-- e.g. {{name}} unslop-anything-ignore --}}\n<p>Oops</p>\n", "page.hbs", { kind: "web" }), []);
+});
+
 test("an ignore comment above a multi-line opening tag silences all lines in that opening tag only", () => {
   const jsxRepro = [
     "export const Hero = () => (",
