@@ -3838,6 +3838,219 @@ Widget quiet2() => Text('FAQ');`,
   );
 });
 
+test("tracked-caps-label leaves table header cells alone (issue #500)", () => {
+  assert.deepStrictEqual(
+    scanSource(
+      '<thead><tr><th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wider text-gray-500">Name</th></tr></thead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      '<TableHead className="uppercase tracking-wider">Name</TableHead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      "th { text-transform: uppercase; letter-spacing: 0.05em; font-size: 12px; }",
+      "table.css",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      "thead th { text-transform: uppercase; letter-spacing: 0.05em; }",
+      "table.css",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+
+  assert.deepStrictEqual(
+    scanSource('<p className="text-xs uppercase tracking-wider">Features</p>', "Eyebrow.tsx").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource(".eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+});
+
+test("tracked-caps-label CodeRabbit follow-ups on the #500 header exclusion (PR #538)", () => {
+  // A comparison inside a th className expression is not the tag start.
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className={n < 1 ? "uppercase tracking-wider" : ""}>Name</th>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className={n<1 ? "uppercase tracking-wider" : ""}>Name</th>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A paragraph class and a string after </th> still report.
+  assert.deepStrictEqual(
+    scanSource(
+      '<th className="uppercase tracking-wider">Name</th>\n<p className="uppercase tracking-wider">Features</p>',
+      "Table.tsx",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // A <thead> table before the <style> block does not suppress the rule.
+  assert.deepStrictEqual(
+    scanSource(
+      "<table><thead><tr><th>Name</th></tr></thead></table>\n<style>.eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }</style>",
+      "page.html",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // .thead-label is a class name, not a header element.
+  assert.deepStrictEqual(
+    scanSource(".thead-label { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+
+  // A mixed selector list keeps its eyebrow finding whatever the member order.
+  assert.deepStrictEqual(
+    scanSource(".eyebrow, th { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("th, .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("th, thead th { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+});
+
+test("tracked-caps-label CodeRabbit follow-ups, round 2 (PR #538)", () => {
+  // :not(thead) is a negated restriction, not a header cell.
+  assert.deepStrictEqual(
+    scanSource("div:not(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  // A positive thead restriction still excludes.
+  assert.deepStrictEqual(
+    scanSource("div:is(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead:not(.sticky) { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+
+  // :nth-child(2n + 1) stays one compound selector; th .eyebrow still resolves to .eyebrow.
+  assert.deepStrictEqual(
+    scanSource("th:nth-child(2n + 1) { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource("th .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("td:nth-child(2n + 1) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+
+  // A th whose opening tag starts far before its class string is still its owner.
+  const longAttr = `data-note="${"x".repeat(1200)}"`;
+  assert.deepStrictEqual(
+    scanSource(`<th ${longAttr} className="uppercase tracking-wider">Name</th>`, "Table.tsx").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(`<p ${longAttr} className="uppercase tracking-wider">Name</p>`, "Table.tsx").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+});
+
+test("tracked-caps-label CodeRabbit follow-ups, round 3 (PR #538)", () => {
+  // A TableCell inside a thead is a column header, not an eyebrow.
+  assert.deepStrictEqual(
+    scanSource(
+      '<thead><tr><TableCell className="uppercase tracking-wider">Name</TableCell></tr></thead>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A TableCell inside a TableHeader component is a column header too.
+  assert.deepStrictEqual(
+    scanSource(
+      '<TableHeader><TableRow><TableCell className="uppercase tracking-wider">Name</TableCell></TableRow></TableHeader>',
+      "Table.tsx",
+    ).filter((f) => f.rule === "tracked-caps-label"),
+    [],
+  );
+  // A TableCell outside a header context still reports.
+  assert.deepStrictEqual(
+    scanSource(
+      '<tbody><tr><TableCell className="uppercase tracking-wider">Name</TableCell></tr></tbody>',
+      "Table.tsx",
+    ).map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+
+  // :has(thead) is a relational argument, not a header restriction.
+  assert.deepStrictEqual(
+    scanSource("section:has(thead) > .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  // Several :not() clauses in one selector are all stripped.
+  assert.deepStrictEqual(
+    scanSource("div:not(.a):not(.b):not(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead:not(.a):not(.b) { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+});
+
 test("drawer-nav catches both line.3.horizontal and older line.horizontal.3 SF Symbols", () => {
   assert.deepStrictEqual(
     scanSource('Image(systemName: "line.3.horizontal")', "Menu.swift").map((f) => f.rule),
