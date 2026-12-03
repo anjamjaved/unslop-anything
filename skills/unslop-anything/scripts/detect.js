@@ -1107,11 +1107,13 @@ function isSkeletonPulse(code, m, file) {
 // The text of the opening tag that holds the string at `index`, or null. A candidate must look
 // like a tag: "<", a name, then an attribute, "{", "/>" or ">" (not ">="), so a comparison such as
 // n <skeletonCount ? ... is not one. Reads stay inside a window, and the walks share a budget of
-// characters read. Tags that closed before the string (icons={[<I />, <I />]}) do not overlap, so
+// characters read. The window is deliberately wide (10k): an opening tag can carry long attributes
+// before its class string, and a header cell past the old 1k lookback was misread as ownerless
+// (#500 follow-up). Tags that closed before the string (icons={[<I />, <I />]}) do not overlap, so
 // together they fit in the window and cannot use the budget up; only overlapping or unclosed
 // candidates can, and the budget keeps a file full of class strings linear.
 function ownerTag(code, index) {
-  const start = Math.max(0, index - 1000);
+  const start = Math.max(0, index - 10000);
   const win = code.slice(start, index + 1000);
   const at = index - start;
   let open = win.lastIndexOf("<", at);
@@ -2580,9 +2582,56 @@ const rules = [
           // (#thead) or an attribute value. The rule is skipped only when
           // every member qualifies, so a mixed list such as ".eyebrow, th"
           // keeps its eyebrow finding whatever the member order.
-          const hasTheadType = (s) => /(?:^|[\s>+~,(])thead(?![\w-])/.test(s);
+          // A negated thead is not a header restriction: :not(thead) matches
+          // elements outside a thead, so it must not suppress findings. Only a
+          // positive thead restriction (bare thead, thead th, :is(thead)) excludes.
+          const stripNotArgs = (s) => {
+            let out = "";
+            let i = 0;
+            while (i < s.length) {
+              const at = s.toLowerCase().indexOf(":not(", i);
+              if (at === -1) {
+                out += s.slice(i);
+                break;
+              }
+              out += s.slice(i, at) + ":not()";
+              let depth = 1;
+              let quote = "";
+              let j = at + 5;
+              while (j < s.length && depth > 0) {
+                const c = s[j];
+                if (quote) {
+                  if (c === quote) quote = "";
+                } else if (c === '"' || c === "'") quote = c;
+                else if (c === "(") depth++;
+                else if (c === ")") depth--;
+                j++;
+              }
+              i = j;
+            }
+            return out;
+          };
+          const hasTheadType = (s) => /(?:^|[\s>+~,(])thead(?![\w-])/.test(stripNotArgs(s));
           const lastSegmentIsTh = (s) => {
-            const last = s.trim().split(/[\s>+~]/).filter(Boolean).pop() || "";
+            // Split on combinators only at the top level: inside :nth-child(2n + 1)
+            // the "+" is arithmetic, not a combinator, so th:nth-child(2n + 1) stays
+            // a single compound selector while th .eyebrow still resolves to .eyebrow.
+            let depth = 0;
+            let quote = "";
+            let start = 0;
+            let last = "";
+            for (let i = 0; i <= s.length; i++) {
+              const c = s[i] ?? "";
+              if (i === s.length || (depth === 0 && !quote && /[\s>+~]/.test(c))) {
+                const seg = s.slice(start, i).trim();
+                if (seg) last = seg;
+                start = i + 1;
+              } else if (quote) {
+                if (c === quote) quote = "";
+              } else if (c === '"' || c === "'") quote = c;
+              else if (c === "(" || c === "[") depth++;
+              else if ((c === ")" || c === "]") && depth > 0) depth--;
+            }
             return /^th(?![\w-])/.test(last);
           };
           const isHeaderMember = (member) => hasTheadType(member) || lastSegmentIsTh(member);

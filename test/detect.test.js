@@ -3947,6 +3947,62 @@ test("tracked-caps-label CodeRabbit follow-ups on the #500 header exclusion (PR 
   );
 });
 
+test("tracked-caps-label CodeRabbit follow-ups, round 2 (PR #538)", () => {
+  // :not(thead) is a negated restriction, not a header cell.
+  assert.deepStrictEqual(
+    scanSource("div:not(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  // A positive thead restriction still excludes.
+  assert.deepStrictEqual(
+    scanSource("div:is(thead) { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource("thead:not(.sticky) { text-transform: uppercase; letter-spacing: 0.1em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+
+  // :nth-child(2n + 1) stays one compound selector; th .eyebrow still resolves to .eyebrow.
+  assert.deepStrictEqual(
+    scanSource("th:nth-child(2n + 1) { text-transform: uppercase; letter-spacing: 0.05em; }", "table.css").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource("th .eyebrow { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+  assert.deepStrictEqual(
+    scanSource("td:nth-child(2n + 1) { text-transform: uppercase; letter-spacing: 0.1em; }", "eyebrow.css").map(
+      (f) => f.rule,
+    ),
+    ["tracked-caps-label"],
+  );
+
+  // A th whose opening tag starts far before its class string is still its owner.
+  const longAttr = `data-note="${"x".repeat(1200)}"`;
+  assert.deepStrictEqual(
+    scanSource(`<th ${longAttr} className="uppercase tracking-wider">Name</th>`, "Table.tsx").filter(
+      (f) => f.rule === "tracked-caps-label",
+    ),
+    [],
+  );
+  assert.deepStrictEqual(
+    scanSource(`<p ${longAttr} className="uppercase tracking-wider">Name</p>`, "Table.tsx").map((f) => f.rule),
+    ["tracked-caps-label"],
+  );
+});
+
 test("drawer-nav catches both line.3.horizontal and older line.horizontal.3 SF Symbols", () => {
   assert.deepStrictEqual(
     scanSource('Image(systemName: "line.3.horizontal")', "Menu.swift").map((f) => f.rule),
