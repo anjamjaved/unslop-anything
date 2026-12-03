@@ -75,6 +75,24 @@ test("back-gesture does not treat quotes inside Swift regex literals as strings 
   assert.deepStrictEqual(findings.map((finding) => finding.line), [1]);
 });
 
+test("back-gesture ignores comments and regex contents inside Swift interpolation (issue #461)", () => {
+  const findings = (source) => scanSource(source, "Back.swift", { kind: "mobile" }).filter((finding) => finding.rule === "back-gesture");
+  assert.deepStrictEqual(findings(String.raw`let s = "\(/* navigationController!.interactivePopGestureRecognizer!.isEnabled = false */ 1)"`).length, 0);
+  assert.deepStrictEqual(findings(String.raw`let s = "\({ navigationController!.interactivePopGestureRecognizer?.isEnabled = false }())"`).map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings(String.raw`let s = "\({ /* ) */ navigationController!.interactivePopGestureRecognizer?.isEnabled = false }())"`).map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings(String.raw`let s = "\(#/interactivePopGestureRecognizer!.isEnabled = false/#; navigationController!.interactivePopGestureRecognizer?.isEnabled = false)"`).map((finding) => finding.line), [1]);
+});
+
+test("back-gesture masks Swift regex literals and preserves division (issue #461)", () => {
+  const findings = (source) => scanSource(source, "Back.swift", { kind: "mobile" }).filter((finding) => finding.rule === "back-gesture");
+  assert.deepStrictEqual(findings('let r = /interactivePopGestureRecognizer!.isEnabled = false/\n').length, 0);
+  assert.deepStrictEqual(findings('let r = /"/; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let r = #/interactivePopGestureRecognizer!.isEnabled = false/#\n').length, 0);
+  assert.deepStrictEqual(findings('let r = #/interactivePopGestureRecognizer!.isEnabled = false/#; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let ratio = numerator / denominator; navigationController!.interactivePopGestureRecognizer?.isEnabled = false\n').map((finding) => finding.line), [1]);
+  assert.deepStrictEqual(findings('let value = // navigationController!.interactivePopGestureRecognizer!.isEnabled = false\n').length, 0);
+});
+
 test("Compose slop is caught", () => {
   const found = rulesIn("MainScreen.kt");
   for (const id of ["template-theme", "unvirtualized-list", "nested-cards", "status-dot", "drawer-nav", "back-gesture", "vague-button", "gradient-text", "glow-shadow"]) {

@@ -312,7 +312,7 @@ function blankComments(text, stack) {
       i++;
       continue;
     }
-    if (stack === "swift" && c === "#") {
+    if (stack === "swift" && (c === "#" || (c === "/" && next !== "/" && next !== "*" && isSwiftRegexStart(text, i)))) {
       const end = skipSwiftRegexLiteral(text, i);
       if (end !== -1) {
         i = end;
@@ -448,7 +448,17 @@ function skipTripleQuoted(text, i, raw) {
   return text.length;
 }
 
+// Issue #461: keep Swift regex bodies out of string and comment masking.
 function skipSwiftRegexLiteral(text, i) {
+  if (text[i] === "/") {
+    if (!isSwiftRegexStart(text, i)) return -1;
+    for (let k = i + 1; k < text.length; k++) {
+      if (text[k] === "\\") k++;
+      else if (text[k] === "/") return k + 1;
+      else if (text[k] === "\n") return -1;
+    }
+    return -1;
+  }
   if (text[i] !== "#") return -1;
   let hashes = 0;
   while (text[i + hashes] === "#") hashes++;
@@ -463,6 +473,19 @@ function skipSwiftRegexLiteral(text, i) {
     }
   }
   return text.length;
+}
+
+// Swift uses context to distinguish a slash regex from division. A regex can
+// follow an operator or expression-opening token, and selected keywords; a
+// slash after an identifier or closing expression remains division.
+function isSwiftRegexStart(text, i) {
+  let j = i - 1;
+  while (j >= 0 && /[ \t]/.test(text[j])) j--;
+  if (j < 0 || text[j] === "\n") return text[i + 1] !== ">";
+  if ("([{,=:+-!*%&|^~?;".includes(text[j])) return true;
+  let start = j;
+  while (start >= 0 && /[\w]/.test(text[start])) start--;
+  return /^(?:return|throw|case|in|where|yield)$/.test(text.slice(start + 1, j + 1));
 }
 
 function skipSwiftComment(text, i) {
@@ -490,7 +513,7 @@ function skipSwiftComment(text, i) {
 // rules that care about a whole literal rather than text inside it. It keeps
 // JSX prose apostrophes, Swift interpolation and Swift raw strings from being
 // mistaken for ordinary quote delimiters.
-function stringLiterals(code, stack, interpolations = []) {
+function stringLiterals(code, stack, interpolations = [], excluded = []) {
   const literals = [];
   const quoteStart = (i) =>
     (stack === "dart" && dartRawQuote(code, i)) || (!proseApostrophe(code, i) && (code[i] === '"' || code[i] === "'" || code[i] === "`"));
@@ -528,12 +551,15 @@ function stringLiterals(code, stack, interpolations = []) {
     const c = code[i];
     if (stack === "swift" && (!top || top.closer === undefined)) {
       if (c === "/" && (code[i + 1] === "/" || code[i + 1] === "*")) {
-        i = skipSwiftComment(code, i);
+        const end = skipSwiftComment(code, i);
+        excluded.push({ start: i, end });
+        i = end;
         continue;
       }
-      if (c === "#") {
+      if (c === "#" || (c === "/" && isSwiftRegexStart(code, i))) {
         const end = skipSwiftRegexLiteral(code, i);
         if (end !== -1) {
+          excluded.push({ start: i, end });
           i = end;
           continue;
         }
@@ -548,7 +574,7 @@ function stringLiterals(code, stack, interpolations = []) {
       }
     } else if (top.closer === undefined) {
       if (c === "\\" && code[i + 1] === "(") {
-        frames.push({ depth: 0 });
+        frames.push({ depth: 0, interpolationStart: i + 2 });
         i += 2;
       } else if (quoteStart(i)) {
         frames.push(openLiteral(i));
@@ -1824,7 +1850,8 @@ function blankLiterals(code, stack, closedOnly = false) {
 
 function blankSwiftStringsExceptInterpolation(code) {
   const interpolations = [];
-  const literals = stringLiterals(code, "swift", interpolations);
+  const excluded = [];
+  const literals = stringLiterals(code, "swift", interpolations, excluded);
   const literalChanges = new Int32Array(code.length + 1);
   const interpolationChanges = new Int32Array(code.length + 1);
   const addRange = (changes, start, end) => {
@@ -1842,6 +1869,9 @@ function blankSwiftStringsExceptInterpolation(code) {
     literalDepth += literalChanges[i];
     interpolationDepth += interpolationChanges[i];
     if (literalDepth > interpolationDepth && masked[i] !== "\n") masked[i] = " ";
+  }
+  for (const range of excluded) {
+    for (let i = range.start; i < range.end; i++) if (masked[i] !== "\n") masked[i] = " ";
   }
   return masked.join("");
 }
